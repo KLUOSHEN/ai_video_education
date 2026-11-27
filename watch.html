@@ -1867,8 +1867,9 @@
                     body: JSON.stringify({
                         query,
                         source: 'watch-page',
-                        style: '电子演播室',
-                        mode: 'staged'
+                        style: '深色科技',
+                        mode: 'motion',
+                        format: 3
                     })
                 });
                 const payload = await response.json();
@@ -2830,6 +2831,89 @@
                     }
                     const payload = await res.json();
                     const data = payload.data;
+                    // 真课件 v3（format=3）：DeepSeek-V4.1-Flash 纯代码动画 + Remotion 实时播放
+                    if (data.format === 3) {
+                        window._isCourseware = true;
+                        window._isMotionCourseware = true;
+                        window._cwVoice = data.voice || '';
+                        const _notesBtn = document.getElementById('notesToggleBtn');
+                        if (_notesBtn) _notesBtn.style.display = '';
+                        if (data.status === 'queued') descEl.textContent = '动画任务已提交，正在排队…';
+                        else if (data.status === 'generating_outline') descEl.textContent = 'DeepSeek-V4.1-Flash 正在规划 4 幕动画大纲… (' + (data.progress || 8) + '%)';
+                        else if (data.status === 'generating_pages') descEl.textContent = '纯代码动画分镜并发编排中' + (data.pages_total ? '：第 ' + (data.pages_done || 0) + '/' + data.pages_total + ' 幕' : '') + ' (' + (data.progress || 18) + '%)';
+                        else if (data.status === 'generating_tts') descEl.textContent = '正在合成逐拍配音与词级时间戳' + (data.tts_total ? '：' + (data.tts_done || 0) + '/' + data.tts_total + ' 拍' : '') + ' (' + (data.progress || 65) + '%)';
+                        else if (data.status === 'failed') {
+                            descEl.textContent = '动画生成失败：' + (data.error?.message || '请稍后重试') + '。请返回重新生成。';
+                            return false;
+                        }
+                        if (data.lesson && Array.isArray(data.lesson.scenes) && data.lesson.scenes.length && data.status === 'slides_ready') {
+                            const lesson = data.lesson;
+                            const totalFrames = lesson.scenes.reduce((acc, sc) => acc + (sc.beats || []).reduce((bAcc, b) => bAcc + (b.durationFrames || 90), 0), 0);
+                            const totalSec = Math.max(1, Math.round(totalFrames / (lesson.fps || 30)));
+                            const fmtDur = Math.floor(totalSec / 60) + ':' + String(totalSec % 60).padStart(2, '0');
+                            document.getElementById('videoSubject').textContent = lesson.category || 'AI 动画';
+                            document.getElementById('videoDuration').textContent = lesson.scenes.length + ' 幕 · ' + fmtDur;
+                            document.getElementById('videoScenes').textContent = 'DeepSeek-V4.1-Flash · Remotion';
+                            document.getElementById('videoViews').textContent = '纯代码动画';
+                            document.getElementById('sidebarCol').style.display = 'block';
+                            descEl.textContent = (query || lesson.topic) + ' · 纯代码 60fps 动画课堂（' + lesson.scenes.length + ' 幕）';
+                            window._cwPages = data.pages || [];
+                            window._slidesData = window._cwPages;
+                            window._motionLesson = lesson;
+                            const tagBox = document.querySelector('.video-tags');
+                            if (tagBox) {
+                                tagBox.innerHTML = lesson.scenes.map(s => '<span style="display:inline-block;padding:3px 10px;background:var(--bg);border:1px solid var(--border);border-radius:12px;font-size:11px;color:var(--text-dim);margin:2px 4px 2px 0;"># ' + String(s.title || '').replace(/</g, '&lt;') + '</span>').join('');
+                            }
+                            // 侧边栏渲染动画章节导航（点击章节直接 postMessage 精确跳帧）
+                            const list = document.getElementById('sceneList');
+                            const tplLabels = { 'title-hero': '开场/总结', 'flow-graph': '动态原理图', 'code-trace': '代码追踪', 'compare-cards': '对比图表' };
+                            if (list) {
+                                list.innerHTML = lesson.scenes.map(function (sc, idx) {
+                                    const safeTitle = String(sc.title || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+                                    const safeKicker = String(sc.kicker || ('第 ' + (idx + 1) + ' 幕')).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+                                    const badge = tplLabels[sc.template] || sc.template;
+                                    return '<div class="scene-item" id="slide-nav-' + idx + '" onclick="jumpToMotionScene(' + idx + ', 0)" style="margin-bottom:8px;border-radius:10px;cursor:pointer;border:2px solid transparent;background:var(--bg-card);padding:12px 13px;transition:.18s;">'
+                                        + '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">'
+                                        + '<span style="font-size:11px;font-weight:700;color:var(--primary);">' + safeKicker + '</span>'
+                                        + '<span style="font-size:10px;padding:2px 6px;border-radius:6px;background:rgba(56,189,248,.12);color:#38bdf8;">' + badge + '</span>'
+                                        + '</div>'
+                                        + '<div style="font-size:13px;font-weight:700;color:var(--text);line-height:1.4;">' + safeTitle + '</div>'
+                                        + '<div style="font-size:11px;color:var(--text-muted);margin-top:4px;">' + (sc.beats || []).length + ' 个讲解节拍</div>'
+                                        + '</div>';
+                                }).join('')
+                                + '<div class="scene-item" id="slide-nav-' + lesson.scenes.length + '" onclick="document.getElementById('quizSection')?.scrollIntoView({behavior:'smooth'})" style="margin-bottom:8px;border-radius:10px;cursor:pointer;border:2px solid transparent;background:linear-gradient(135deg,#f5f3ff,#fdf2f8);padding:13px;text-align:center;">'
+                                + '<div style="font-size:12px;font-weight:700;color:#7C5CF0;">📝 随堂测验</div>'
+                                + '<div style="font-size:10px;color:#a78bfa;margin-top:2px;">点击跳转做题</div></div>';
+                            }
+                            // 挂载 Remotion 嵌入式舞台 iframe（隐藏旧 PPT 全屏按钮避免与播放器控件重叠）
+                            const oldFsBtn = document.querySelector('.deck-fullscreen-btn');
+                            if (oldFsBtn) oldFsBtn.style.display = 'none';
+                            poster.style.background = '#000';
+                            poster.style.padding = '0';
+                            poster.innerHTML = '<iframe id="motionStageFrame" src="/motion-stage?embed=1&task_id=' + encodeURIComponent(taskId) + '" style="width:100%;height:100%;border:0;display:block;background:#000;" allow="autoplay; fullscreen" allowfullscreen></iframe>';
+                            window._motionIframe = document.getElementById('motionStageFrame');
+                            highlightScene(0);
+                            loadLessonQuiz(query || lesson.topic, taskId);
+                            if (!window._motionMsgBound) {
+                                window._motionMsgBound = true;
+                                window.addEventListener('message', function (ev) {
+                                    const msg = ev.data;
+                                    if (!msg || typeof msg !== 'object') return;
+                                    if (msg.type === 'motion_beat_change') {
+                                        highlightScene(msg.sceneIndex);
+                                        try { cwNotesSetActive(msg.sceneIndex, msg.beatIndex); } catch (e) {}
+                                        updateLessonProgress(window._currentTaskId, { slideIndex: msg.sceneIndex, sentenceIndex: msg.beatIndex });
+                                    } else if (msg.type === 'motion_ended') {
+                                        const qSec = document.getElementById('quizSection');
+                                        if (qSec) qSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                    }
+                                });
+                            }
+                            return true;
+                        }
+                        await new Promise(r => setTimeout(r, 1500));
+                        continue;
+                    }
                     // 真课件 v2：format=2，pages 携带 scene + narration（逐句配音）
                     if (data.format === 2) {
                         window._isCourseware = true;
@@ -4881,7 +4965,17 @@
             const btn = document.getElementById('notesToggleBtn');
             if (btn) btn.classList.toggle('active', open);
         }
+        function jumpToMotionScene(sceneIndex, beatIndex) {
+            if (window._motionIframe && window._motionIframe.contentWindow) {
+                window._motionIframe.contentWindow.postMessage({ type: 'motion_seek_beat', sceneIndex: sceneIndex, beatIndex: beatIndex || 0, autoplay: true }, '*');
+                highlightScene(sceneIndex);
+            }
+        }
         function cwNoteJump(pi, sj) {
+            if (window._isMotionCourseware && window._motionIframe) {
+                jumpToMotionScene(pi, sj);
+                return;
+            }
             if (window._cwPlayer) window._cwPlayer.jumpToSentence(pi, sj);
         }
         function cwNotesSetActive(pi, sj) {

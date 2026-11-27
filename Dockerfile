@@ -24,7 +24,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY --chown=node:node server.js pptx.js ppt-schema.js pptx-svg.js courseware-schema.js rag.js workflow.js edge_tts_wrap.py ./
+COPY --chown=node:node server.js pptx.js ppt-schema.js pptx-svg.js courseware-schema.js motion-schema.js rag.js workflow.js edge_tts_wrap.py ./
 COPY --chown=node:node courseware-engine.js lieflat-charts.js lucide-unify.js mdrender.js scene-templates.js skilltree-data.js vortex.js ./
 COPY --chown=node:node *.html ./
 COPY --chown=node:node skill/index.html ./skill/

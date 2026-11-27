@@ -13,6 +13,7 @@ const { URL } = require("node:url");
 const { buildPptx, buildZip } = require("./pptx");
 const PPT_SCHEMA = require("./ppt-schema");
 const COURSEWARE_SCHEMA = require("./courseware-schema");
+const MOTION_SCHEMA = require("./motion-schema");
 const { spawn } = require("node:child_process");
 const { slidesToSvgs, parseChart } = require("./pptx-svg");
 loadEnv(path.join(__dirname, ".env"));
@@ -1159,8 +1160,19 @@ async function generateScript(query, persona, style) {
 // ══════════════ 分阶段生成流水线（大纲 → 逐页 → 收尾）══════════════
 // 与单次大调用（generateSlides）并存：每阶段可路由不同模型，单页失败只重试该页。
 
-// provider 配置集中：qwen（默认）/ ark（豆包回退）
+// provider 配置集中：deepseek（DeepSeek-V4.1-Flash-1017）/ qwen / ark（豆包回退）
 function llmProviderConfig(provider) {
+  if (provider === "deepseek") {
+    const apiKey = process.env.DEEPSEEK_API_KEY;
+    if (!apiKey)
+      throw new ApiError(503, "SERVICE_UNAVAILABLE", "未配置 DEEPSEEK_API_KEY");
+    const base = (process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com").replace(/\/$/, "");
+    return {
+      apiKey,
+      model: process.env.DEEPSEEK_MODEL || "deepseek-flash",
+      endpoint: base + "/chat/completions",
+    };
+  }
   const isQwen = provider !== "ark";
   const apiKey = isQwen ? process.env.QWEN_API_KEY : process.env.ARK_API_KEY;
   if (!apiKey)
@@ -1177,20 +1189,36 @@ function llmProviderConfig(provider) {
 }
 
 // 一次 chat 调用，返回解析后的 JSON（自动走 parseLLMJson 容错）
-async function llmJson({ provider = "qwen", model, system, user, maxTokens = 4096, temperature = 0.4, timeoutMs = 120_000, label = "" }) {
+async function llmJson({
+  provider = "qwen",
+  model,
+  system,
+  user,
+  maxTokens = 4096,
+  temperature = 0.4,
+  timeoutMs = 120_000,
+  label = "",
+  jsonMode = false,
+  disableThinking = false,
+}) {
   const cfg = llmProviderConfig(provider);
+  const reqBody = {
+    model: model || cfg.model,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+    max_tokens: maxTokens,
+    temperature,
+  };
+  if (jsonMode) reqBody.response_format = { type: "json_object" };
+  if (provider === "deepseek" && disableThinking) {
+    reqBody.thinking = { type: "disabled" };
+  }
   const res = await fetch(cfg.endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.apiKey}` },
-    body: JSON.stringify({
-      model: model || cfg.model,
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
-      max_tokens: maxTokens,
-      temperature,
-    }),
+    body: JSON.stringify(reqBody),
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) {
@@ -1201,6 +1229,38 @@ async function llmJson({ provider = "qwen", model, system, user, maxTokens = 409
   const raw = data.choices?.[0]?.message?.content?.trim();
   if (!raw) throw new Error(`LLM 未返回内容${label ? `（${label}）` : ""}`);
   return parseLLMJson(raw);
+}
+
+// 优先按配置选择 DeepSeek-V4.1-Flash-1017，失败自动按已配置 Key 顺序回退
+async function llmJsonWithFallback(opts) {
+  const preferred = String(opts.preferredProvider || process.env.COURSEWARE_LLM_PROVIDER || "deepseek").trim().toLowerCase();
+  const candidates = [...new Set([preferred, "deepseek", "qwen", "ark"])].filter((p) => {
+    if (p === "deepseek") return !!process.env.DEEPSEEK_API_KEY;
+    if (p === "qwen") return !!process.env.QWEN_API_KEY;
+    if (p === "ark") return !!process.env.ARK_API_KEY;
+    return false;
+  });
+  if (!candidates.length) {
+    throw new ApiError(503, "SERVICE_UNAVAILABLE", "未配置 DEEPSEEK_API_KEY / QWEN_API_KEY / ARK_API_KEY");
+  }
+  let lastErr = null;
+  for (const provider of candidates) {
+    try {
+      const cfg = llmProviderConfig(provider);
+      const json = await llmJson({
+        ...opts,
+        provider,
+        model: opts.providerModels?.[provider] || undefined,
+        jsonMode: opts.jsonMode !== false && provider !== "ark",
+        disableThinking: provider === "deepseek",
+      });
+      return { json, provider, model: opts.providerModels?.[provider] || cfg.model };
+    } catch (e) {
+      lastErr = e;
+      log("llm.fallback", { provider, label: opts.label || "", message: e.message });
+    }
+  }
+  throw lastErr || new ApiError(502, "PROVIDER_ERROR", "所有模型调用均失败");
 }
 
 // Stage A：课程大纲（页数、每页目标与布局/图表提示）
@@ -1679,6 +1739,280 @@ async function createCoursewareTTS(taskId, pages, voice, onProgress) {
   await store.update("coursewareTasks", taskId, { pages, error: null });
   log("courseware.tts.complete", { taskId, provider, total: jobs.length });
   return { provider, total: jobs.length };
+}
+
+// ════════════ 真课件 v3（format: 3）：DeepSeek-V4.1-Flash 纯代码动画编排 + 精确音画时间轴 ════════════
+
+function buildMotionPagesMirror(lesson) {
+  return (lesson?.scenes || []).map((sc) => ({
+    title: sc.title,
+    subtitle: sc.kicker,
+    text: (sc.beats || []).map((b) => b.narration).join(" "),
+    narration: (sc.beats || []).map((b) => ({
+      text: b.narration,
+      audio: b.audio || null,
+      target: null,
+      fx: "none",
+    })),
+  }));
+}
+
+async function generateMotionLessonStaged(query, persona, style, taskId, onProgress) {
+  const report = (patch) => {
+    try { onProgress && onProgress(patch); } catch (e) {}
+  };
+  report({ status: "generating_outline", progress: 8 });
+  const kbContext = await retrieveKnowledge(query, 3);
+  const outlinePrompt = MOTION_SCHEMA.buildMotionOutlinePrompt(query, persona, kbContext);
+  const { json: outlineJson, provider, model } = await llmJsonWithFallback({
+    system: outlinePrompt.system,
+    user: outlinePrompt.user,
+    maxTokens: 1600,
+    temperature: 0.45,
+    timeoutMs: 60_000,
+    label: "动画大纲",
+    jsonMode: true,
+  });
+  const rawOutline = Array.isArray(outlineJson?.scenes) ? outlineJson.scenes : [];
+  if (!rawOutline.length) throw new ApiError(502, "GENERATION_FAILED", "动画课程大纲生成为空");
+  const outline = rawOutline.slice(0, 4).map((sc, i) => ({
+    kicker: String(sc.kicker || `${String(i + 1).padStart(2, "0")} · 核心阶段`).slice(0, 30),
+    title: String(sc.title || `第 ${i + 1} 幕`).slice(0, 48),
+    template: MOTION_SCHEMA.MOTION_TEMPLATES.includes(String(sc.template || "").trim())
+      ? String(sc.template).trim()
+      : i === 0 ? "title-hero" : i === 1 ? "flow-graph" : i === 2 ? "compare-cards" : "title-hero",
+    goal: String(sc.goal || sc.title || "").slice(0, 240),
+  }));
+
+  const total = outline.length;
+  report({ status: "generating_pages", progress: 18, total, done: 0, model });
+
+  const rawScenes = new Array(total).fill(null);
+  let done = 0;
+  await Promise.all(
+    outline.map(async (item, idx) => {
+      const prompt = MOTION_SCHEMA.buildMotionScenePrompt(item, idx, total, {
+        query,
+        persona,
+        kbContext,
+      });
+      let sceneObj = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const { json } = await llmJsonWithFallback({
+            preferredProvider: provider,
+            system: prompt.system,
+            user: attempt === 0 ? prompt.user : prompt.user + "\n\n【注意】上一次输出未通过校验，请严格按照 JSON 结构返回合法单幕对象。",
+            maxTokens: 2400,
+            temperature: 0.4,
+            timeoutMs: 90_000,
+            label: `动画第${idx + 1}幕`,
+            jsonMode: true,
+          });
+          const candidate = Array.isArray(json?.scenes) ? json.scenes[0] : json;
+          const validated = MOTION_SCHEMA.validateMotionScene(candidate, idx);
+          if (validated.scene) {
+            sceneObj = validated.scene;
+            break;
+          }
+        } catch (e) {
+          log("motion.scene.retry", { idx, attempt, message: e.message });
+        }
+      }
+      if (!sceneObj) {
+        sceneObj = MOTION_SCHEMA.validateMotionScene(
+          {
+            id: `s${idx + 1}`,
+            template: "title-hero",
+            kicker: item.kicker,
+            title: item.title,
+            props: { headline: item.title, subheadline: item.goal || query, tags: [{ label: "核心要点", detail: item.goal || query }] },
+            beats: [{ id: `s${idx + 1}-b1`, narration: item.goal || `来看这一幕的核心内容：${item.title}。`, action: { revealCount: 1 } }],
+          },
+          idx,
+        ).scene;
+      }
+      rawScenes[idx] = sceneObj;
+      done++;
+      report({ status: "generating_pages", progress: 18 + Math.round((done / total) * 40), total, done, model });
+    }),
+  );
+
+  const { lesson, errors } = MOTION_SCHEMA.validateMotionLesson(
+    { category: outlineJson?.category || "AI 精讲", scenes: rawScenes.filter(Boolean) },
+    { taskId, query, style },
+  );
+  if (errors.length) log("motion.schema_fixed", { taskId, count: errors.length, sample: errors.slice(0, 5) });
+  return { lesson, provider, model };
+}
+
+// Edge-TTS 同步输出 mp3 Buffer + WebVTT 词/句级字幕时间戳
+async function edgeTtsWithSubtitles(text, opts = {}) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  if (!clean) throw new ApiError(400, "EMPTY_TEXT", "TTS 文本为空");
+  const voice = opts.voice || process.env.EDGE_TTS_VOICE || "zh-CN-XiaoxiaoNeural";
+  const rate = opts.rate || process.env.EDGE_TTS_RATE || "+8%";
+  const audioDir = path.join(STORAGE_DIR, "audio");
+  await fs.mkdir(audioDir, { recursive: true });
+  const baseName = safeFileName("edge-motion", "");
+  const tmpMp3 = path.join(audioDir, baseName + ".mp3");
+  const tmpVtt = path.join(audioDir, baseName + ".vtt");
+  const wrap = path.join(__dirname, "edge_tts_wrap.py");
+  const python = process.env.PYTHON || "python";
+
+  const runOnce = () =>
+    new Promise((resolve, reject) => {
+      const child = spawn(
+        python,
+        [wrap, "--voice", voice, "--rate", rate, "--text", clean, "--write-media", tmpMp3, "--write-subtitles", tmpVtt],
+        { stdio: ["ignore", "ignore", "pipe"] },
+      );
+      let stderr = "";
+      child.stderr.on("data", (d) => { stderr += String(d); });
+      const timer = setTimeout(() => {
+        child.kill();
+        reject(new Error("edge-tts 合成超时"));
+      }, 60_000);
+      child.on("error", (e) => { clearTimeout(timer); reject(e); });
+      child.on("close", async (code) => {
+        clearTimeout(timer);
+        if (code !== 0) {
+          await fs.unlink(tmpMp3).catch(() => {});
+          await fs.unlink(tmpVtt).catch(() => {});
+          return reject(new Error("edge-tts 退出码 " + code + (stderr ? "：" + stderr.trim().slice(0, 200) : "")));
+        }
+        try {
+          const buf = await fs.readFile(tmpMp3);
+          const vtt = await fs.readFile(tmpVtt, "utf8").catch(() => "");
+          await fs.unlink(tmpMp3).catch(() => {});
+          await fs.unlink(tmpVtt).catch(() => {});
+          if (!buf.length) return reject(new Error("edge-tts 输出为空"));
+          resolve({ buf, vtt });
+        } catch (e) {
+          reject(e);
+        }
+      });
+    });
+
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      return await runOnce();
+    } catch (e) {
+      log("motion.edge_tts.retry", { attempt, message: e.message });
+      await new Promise((r) => setTimeout(r, 450 + 900 * (attempt - 1)));
+    }
+  }
+  return null;
+}
+
+// 真课件 v3 逐拍配音：写入 audio URL、精确 durationMs / durationFrames 与词级 wordTimings
+async function createMotionCoursewareTTS(taskId, lesson, voice, onProgress) {
+  const jobs = [];
+  (lesson.scenes || []).forEach((sc, si) => {
+    (sc.beats || []).forEach((b, bi) => jobs.push({ si, bi, text: b.narration }));
+  });
+  if (!jobs.length) return { provider: "none", total: 0 };
+
+  const audioDir = path.join(STORAGE_DIR, "audio");
+  await fs.mkdir(audioDir, { recursive: true });
+  const batchId = Date.now().toString(36);
+  const isUsableAudio = (buf) => {
+    if (!buf || buf.length < 512) return false;
+    const head = buf.subarray(0, 12);
+    return (
+      head.subarray(0, 3).toString("ascii") === "ID3" ||
+      (head[0] === 0xff && (head[1] & 0xe0) === 0xe0) ||
+      head.subarray(0, 4).toString("ascii") === "RIFF" ||
+      head.subarray(0, 4).toString("ascii") === "OggS"
+    );
+  };
+
+  const synthesizeAll = async (provider) => {
+    const out = {};
+    let failed = 0;
+    let cursor = 0;
+    let done = 0;
+    // Qwen CosyVoice 保持 2 路稳态并发 + 429 指数退避重试，兼顾速度与 100% 满配音
+    const concurrency = provider === "qwen" ? Math.min(2, jobs.length) : 1;
+    const worker = async () => {
+      while (cursor < jobs.length) {
+        const k = cursor++;
+        const job = jobs[k];
+        try {
+          let buf = null;
+          let vtt = "";
+          if (provider === "qwen") {
+            for (let attempt = 1; attempt <= 4; attempt++) {
+              try {
+                buf = await qwenTtsBuffer(job.text);
+                break;
+              } catch (qe) {
+                if (attempt < 4 && /429|rate limit|timeout/i.test(String(qe.message))) {
+                  await new Promise((r) => setTimeout(r, 700 * attempt));
+                  continue;
+                }
+                throw qe;
+              }
+            }
+          } else {
+            const r = await edgeTtsWithSubtitles(job.text, { voice });
+            if (r) {
+              buf = r.buf;
+              vtt = r.vtt;
+            }
+          }
+          if (!isUsableAudio(buf)) throw new Error(`${provider} TTS 音频无效`);
+          const file = path.join("audio", `mv-${String(taskId).slice(0, 8)}-${batchId}-s${job.si}-b${job.bi}.mp3`);
+          await fs.writeFile(path.join(STORAGE_DIR, file), buf);
+          const durationMs = MOTION_SCHEMA.parseMp3DurationMs(buf);
+          const wordTimings = vtt ? MOTION_SCHEMA.parseVttWordTimings(vtt, durationMs) : [];
+          out[`${job.si}-${job.bi}`] = {
+            audio: publicAsset(file),
+            durationMs: durationMs || Math.round((MOTION_SCHEMA.estimateBeatFrames(job.text, lesson.fps) / (lesson.fps || 30)) * 1000),
+            wordTimings,
+          };
+        } catch (e) {
+          failed++;
+          log("motion.tts.beat_failed", { provider, si: job.si, bi: job.bi, message: e.message });
+        }
+        done++;
+        try { onProgress && onProgress({ done, total: jobs.length, provider }); } catch (e) {}
+        if (provider === "edge") await new Promise((r) => setTimeout(r, 260));
+      }
+    };
+    await Promise.all(Array.from({ length: concurrency }, worker));
+    return { out, failed };
+  };
+
+  const edgeAvailable = await probeEdgeTts().catch(() => false);
+  let provider = edgeAvailable ? "edge" : process.env.QWEN_API_KEY ? "qwen" : "silent";
+  let result = { out: {}, failed: jobs.length };
+  if (provider !== "silent") {
+    result = await synthesizeAll(provider);
+    if (result.failed > 0 && provider === "edge" && process.env.QWEN_API_KEY) {
+      log("motion.tts.batch_fallback", { taskId, from: "edge", to: "qwen", failed: result.failed, total: jobs.length });
+      provider = "qwen";
+      result = await synthesizeAll("qwen");
+    }
+  }
+
+  // 回填每拍精确音频与帧数（即使局部或全部 TTS 不可用，仍保留估算帧数确保动画可无声丝滑播）
+  (lesson.scenes || []).forEach((sc, si) => {
+    (sc.beats || []).forEach((b, bi) => {
+      const item = result.out[`${si}-${bi}`];
+      if (item && item.audio) {
+        b.audio = item.audio;
+        b.durationMs = item.durationMs;
+        b.durationFrames = MOTION_SCHEMA.durationMsToFrames(item.durationMs, lesson.fps || 30, 12);
+        if (item.wordTimings && item.wordTimings.length) b.wordTimings = item.wordTimings;
+      }
+    });
+  });
+
+  const pages = buildMotionPagesMirror(lesson);
+  await store.update("coursewareTasks", taskId, { lesson, pages, error: null });
+  log("motion.tts.complete", { taskId, provider, total: jobs.length, failed: result.failed });
+  return { provider, total: jobs.length, failed: result.failed };
 }
 
 // ── Edit with AI：对单页做增量 JSON Patch（RFC 6902 子集），带 schema 校验与一次重试 ──
@@ -2558,10 +2892,14 @@ async function createGeneration(payload) {
   return { search, task };
 }
 
-// ── AI 生成技能树(DeepSeek) ──
-const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY || '';
-const DEEPSEEK_MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-v4-flash';
-const DEEPSEEK_ENDPOINT = (process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').replace(/\/$/, '') + '/chat/completions';
+// ── AI 生成技能树(DeepSeek-V4.1-Flash-1017) ──
+function getDeepSeekConfig() {
+  return {
+    apiKey: process.env.DEEPSEEK_API_KEY || "",
+    model: process.env.DEEPSEEK_MODEL || "deepseek-flash",
+    endpoint: (process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com").replace(/\/$/, "") + "/chat/completions",
+  };
+}
 
 function buildTreeSystemPrompt() {
   return [
@@ -2606,16 +2944,24 @@ function buildTreeUserPrompt(topic, goal) {
 }
 
 async function callDeepSeek(messages) {
+  const cfg = getDeepSeekConfig();
+  if (!cfg.apiKey) throw new ApiError(503, "SERVICE_UNAVAILABLE", "未配置 DEEPSEEK_API_KEY");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 300000);
   try {
-    const response = await fetch(DEEPSEEK_ENDPOINT, {
-      method: 'POST',
+    const response = await fetch(cfg.endpoint, {
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + DEEPSEEK_API_KEY,
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + cfg.apiKey,
       },
-      body: JSON.stringify({ model: DEEPSEEK_MODEL, messages: messages, temperature: 0.7, stream: false }),
+      body: JSON.stringify({
+        model: cfg.model,
+        messages,
+        temperature: 0.7,
+        stream: false,
+        thinking: { type: "disabled" },
+      }),
       signal: controller.signal,
     });
     if (!response.ok) {
@@ -2971,16 +3317,18 @@ async function api(req, res, url, id) {
   if (videoStatusMatch && req.method === "GET") {
     const taskId = url.searchParams.get("task_id");
     if (!taskId) throw new ApiError(400, "MISSING_PARAM", "缺少 task_id 参数");
-    // 双读：先查 v1 videoTasks，未命中回退 v2 coursewareTasks（真课件，format:2）
+    // 多格式双读：coursewareTasks 支持 format:2（真课件 v2）与 format:3（纯代码动画课件）
     const cwTask = store.find("coursewareTasks", taskId);
     if (cwTask) {
+      const fmt = cwTask.format === 3 ? 3 : 2;
       return send(
         res,
         200,
         {
           data: {
-            format: 2,
+            format: fmt,
             status: cwTask.status,
+            ...(fmt === 3 ? { lesson: cwTask.lesson || null, model: cwTask.model || "" } : {}),
             pages: cwTask.pages || [],
             voice: cwTask.voice || "",
             style: cwTask.style || "",
@@ -3021,8 +3369,8 @@ async function api(req, res, url, id) {
       id,
     );
   }
-  // ── 真课件 v2：生成（异步 job）──
-  if (route === "/courseware/generate" && req.method === "POST") {
+  // ── 真课件 v2 / 纯代码动画 v3（format:3）：生成（异步 job）──
+  if ((route === "/courseware/generate" || route === "/motion/generate") && req.method === "POST") {
     const input = await body(req);
     const text = cleanText(input.query ?? input.text, "query");
     const persona =
@@ -3035,6 +3383,10 @@ async function api(req, res, url, id) {
         : "";
     const VOICES = ["zh-CN-XiaoxiaoNeural", "zh-CN-YunxiNeural", "zh-CN-YunjianNeural", "zh-CN-XiaoyiNeural"];
     const voice = VOICES.includes(input.voice) ? input.voice : (process.env.EDGE_TTS_VOICE || "zh-CN-XiaoxiaoNeural");
+    const targetFormat =
+      route === "/motion/generate" || Number(input.format) === 3 || String(input.mode || "") === "motion"
+        ? 3
+        : 2;
     // watch.html 的推荐词/普通搜索属于“打开课程”动作。同一知识点已有可用或正在
     // 生成的真课件时直接复用，避免用户返回后再次进入就重复消耗模型与 TTS。
     // 搜索页显式点击“重新生成”不会传 watch-page，因此仍可按用户意图创建新版本。
@@ -3042,7 +3394,9 @@ async function api(req, res, url, id) {
       const reusable = store.data.coursewareTasks
         .filter((task) => task.query === text && task.status !== "failed")
         .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
-      const existing = reusable.find((task) => task.status === "slides_ready") || reusable[0];
+      const sameFormat = reusable.filter((task) => (task.format || 2) === targetFormat);
+      const pool = sameFormat.length ? sameFormat : reusable;
+      const existing = pool.find((task) => task.status === "slides_ready") || pool[0];
       if (existing) {
         return send(
           res,
@@ -3050,6 +3404,7 @@ async function api(req, res, url, id) {
           {
             data: {
               task_id: existing.id,
+              format: existing.format || 2,
               status: existing.status,
               reused: true,
             },
@@ -3062,10 +3417,12 @@ async function api(req, res, url, id) {
     const taskId = requestId();
     await store.add("coursewareTasks", {
       id: taskId,
+      format: targetFormat,
       query: text,
       style: style || "",
       voice,
       pages: [],
+      ...(targetFormat === 3 ? { lesson: null, model: "" } : {}),
       status: "queued",
       progress: 0,
       pagesTotal: 0,
@@ -3077,6 +3434,37 @@ async function api(req, res, url, id) {
     });
     setImmediate(async () => {
       try {
+        if (targetFormat === 3) {
+          const { lesson, model } = await generateMotionLessonStaged(text, persona, style, taskId, (p) => {
+            store
+              .update("coursewareTasks", taskId, {
+                status: p.status,
+                progress: p.progress,
+                ...(p.model ? { model: p.model } : {}),
+                ...(p.total ? { pagesTotal: p.total, pagesDone: p.done ?? 0 } : {}),
+              })
+              .catch(() => {});
+          });
+          const pages = buildMotionPagesMirror(lesson);
+          await store.update("coursewareTasks", taskId, {
+            lesson,
+            pages,
+            model,
+            progress: 62,
+            status: "generating_tts",
+          });
+          await createMotionCoursewareTTS(taskId, lesson, voice, (t) => {
+            store
+              .update("coursewareTasks", taskId, {
+                ttsTotal: t.total,
+                ttsDone: t.done,
+                progress: 62 + Math.round((t.done / Math.max(t.total, 1)) * 38),
+              })
+              .catch(() => {});
+          });
+          await store.update("coursewareTasks", taskId, { status: "slides_ready", progress: 100 });
+          return;
+        }
         const { pages } = await generateCoursewareStaged(text, persona, style, (p) => {
           store
             .update("coursewareTasks", taskId, {
@@ -3102,7 +3490,7 @@ async function api(req, res, url, id) {
         });
         await store.update("coursewareTasks", taskId, { status: "slides_ready", progress: 100 });
       } catch (e) {
-        log("courseware.generate.failed", { taskId, message: e.message });
+        log("courseware.generate.failed", { taskId, format: targetFormat, message: e.message });
         await store.update("coursewareTasks", taskId, {
           status: "failed",
           error: { code: e.code || "GENERATION_FAILED", message: e.message },
@@ -3112,11 +3500,11 @@ async function api(req, res, url, id) {
     return send(
       res,
       201,
-      { data: { task_id: taskId }, requestId: id },
+      { data: { task_id: taskId, format: targetFormat }, requestId: id },
       id,
     );
   }
-  // ── 真课件 v2：换音色重新合成配音（仅重跑 TTS 阶段）──
+  // ── 真课件 v2 / v3：换音色重新合成配音（仅重跑 TTS 阶段）──
   if (route === "/courseware/resynth" && req.method === "POST") {
     const input = await body(req);
     const taskId = String(input.task_id || "");
@@ -3127,7 +3515,8 @@ async function api(req, res, url, id) {
       throw new ApiError(400, "INVALID_INPUT", "voice 必须为 " + VOICES.join("、"));
     if (cwTask.status === "generating_tts")
       throw new ApiError(409, "BUSY", "该任务正在合成配音，请稍候");
-    if (!cwTask.pages?.length)
+    const isMotion = cwTask.format === 3 && cwTask.lesson && Array.isArray(cwTask.lesson.scenes) && cwTask.lesson.scenes.length > 0;
+    if (!isMotion && !cwTask.pages?.length)
       throw new ApiError(404, "NO_CONTENT", "该任务暂无课件内容");
     await store.update("coursewareTasks", taskId, {
       voice: input.voice,
@@ -3138,15 +3527,27 @@ async function api(req, res, url, id) {
     });
     setImmediate(async () => {
       try {
-        await createCoursewareTTS(taskId, cwTask.pages, input.voice, (t) => {
-          store
-            .update("coursewareTasks", taskId, {
-              ttsTotal: t.total,
-              ttsDone: t.done,
-              progress: 62 + Math.round((t.done / Math.max(t.total, 1)) * 38),
-            })
-            .catch(() => {});
-        });
+        if (isMotion) {
+          await createMotionCoursewareTTS(taskId, cwTask.lesson, input.voice, (t) => {
+            store
+              .update("coursewareTasks", taskId, {
+                ttsTotal: t.total,
+                ttsDone: t.done,
+                progress: 62 + Math.round((t.done / Math.max(t.total, 1)) * 38),
+              })
+              .catch(() => {});
+          });
+        } else {
+          await createCoursewareTTS(taskId, cwTask.pages, input.voice, (t) => {
+            store
+              .update("coursewareTasks", taskId, {
+                ttsTotal: t.total,
+                ttsDone: t.done,
+                progress: 62 + Math.round((t.done / Math.max(t.total, 1)) * 38),
+              })
+              .catch(() => {});
+          });
+        }
         await store.update("coursewareTasks", taskId, { status: "slides_ready", progress: 100, error: null });
       } catch (e) {
         log("courseware.resynth.failed", { taskId, message: e.message });
@@ -3158,7 +3559,7 @@ async function api(req, res, url, id) {
     });
     return send(res, 202, { data: { task_id: taskId, status: "generating_tts" }, requestId: id }, id);
   }
-  // 按知识点查最近一次生成的课程任务（兼容旧 videoTasks 与真课件 coursewareTasks）。
+  // 按知识点查最近一次生成的课程任务（兼容旧 videoTasks 与真课件 coursewareTasks v2/v3）。
   const videoTasksMatch = route.match(/^\/video\/tasks$/);
   if (videoTasksMatch && req.method === "GET") {
     const query = url.searchParams.get("query");
@@ -3167,7 +3568,7 @@ async function api(req, res, url, id) {
     const normalized = cleanText(String(query).slice(0, 4000), "query");
     const matches = [
       ...store.data.videoTasks.map((task) => ({ ...task, format: 1 })),
-      ...store.data.coursewareTasks.map((task) => ({ ...task, format: 2 })),
+      ...store.data.coursewareTasks.map((task) => ({ ...task, format: task.format === 3 ? 3 : 2 })),
     ]
       .filter((t) => t.query === normalized)
       .sort((a, b) =>
@@ -3187,6 +3588,7 @@ async function api(req, res, url, id) {
           audio_url: task.audioUrl,
           slides: task.slides,
           pages: task.pages,
+          ...(task.lesson ? { lesson: task.lesson } : {}),
           query: task.query,
           progress: task.progress || 0,
           ...(task.error ? { error: task.error } : {}),

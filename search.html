@@ -2576,7 +2576,7 @@
                 const response = await fetch(genUrl, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ query: q, source: 'search-page', persona: buildPersonaContext(), style: ((loadClassConfig() || {}).style) || '电子演播室', mode: 'staged' })
+                    body: JSON.stringify({ query: q, source: 'search-page', persona: buildPersonaContext(), style: ((loadClassConfig() || {}).style) || '深色科技', mode: 'motion', format: 3 })
                 });
                 const payload = await response.json();
                 if (!response.ok) throw new Error(payload.error?.message || '视频生成请求失败');
@@ -2615,13 +2615,13 @@
                     if (st === 'queued') {
                         sub.textContent = '任务已提交，正在排队…';
                     } else if (st === 'generating_outline') {
-                        sub.textContent = 'AI 正在规划课程大纲… (' + (sp.data.progress || 8) + '%)';
-                        document.getElementById('aiLoadingSkeletonText').textContent = '正在设计页面结构与布局分配…';
+                        sub.textContent = (sp.data.format === 3 ? 'DeepSeek-V4.1-Flash 正在规划动画大纲… (' : 'AI 正在规划课程大纲… (') + (sp.data.progress || 8) + '%)';
+                        document.getElementById('aiLoadingSkeletonText').textContent = sp.data.format === 3 ? '正在编排 4 幕纯代码动画场景与镜头节奏…' : '正在设计页面结构与布局分配…';
                         setGenPages(0, 0);
                     } else if (st === 'generating_pages') {
                         const pt = sp.data.pages_total || 0, pd = sp.data.pages_done || 0;
-                        sub.textContent = '逐页生成中' + (pt ? '：第 ' + pd + '/' + pt + ' 页' : '') + ' (' + (sp.data.progress || 15) + '%)';
-                        document.getElementById('aiLoadingSkeletonText').textContent = 'AI 正在逐页撰写要点、图表与讲解…';
+                        sub.textContent = (sp.data.format === 3 ? '纯代码动画分镜生成中' : '逐页生成中') + (pt ? '：第 ' + pd + '/' + pt + (sp.data.format === 3 ? ' 幕' : ' 页') : '') + ' (' + (sp.data.progress || 15) + '%)';
+                        document.getElementById('aiLoadingSkeletonText').textContent = sp.data.format === 3 ? 'DeepSeek-V4.1-Flash 正在并发编写动画分镜与口播词…' : 'AI 正在逐页撰写要点、图表与讲解…';
                         setGenPages(pt, pd);
                     } else if (st === 'generating') {
                         sub.textContent = 'Qwen-Max 正在生成教学讲稿… (' + (sp.data.progress || 20) + '%)';

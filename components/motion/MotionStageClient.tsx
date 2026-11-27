@@ -9,11 +9,17 @@ import { MOTION_THEMES } from "./primitives";
 import { computeTimeline, type MotionLessonData, type MotionThemeId } from "./types";
 
 const SPEEDS = [0.75, 1, 1.25, 1.5];
+const VOICES = [
+  { id: "zh-CN-XiaoxiaoNeural", label: "晓晓 · 女声" },
+  { id: "zh-CN-YunxiNeural", label: "云希 · 男声" },
+  { id: "zh-CN-YunjianNeural", label: "云健 · 沉稳" },
+  { id: "zh-CN-XiaoyiNeural", label: "晓伊 · 柔和" },
+];
 
 export const MotionStageClient: React.FC = () => {
   const searchParams = useSearchParams();
   const isEmbed = searchParams.get("embed") === "1";
-  const taskId = searchParams.get("task_id") || "";
+  const initialTaskId = searchParams.get("task_id") || "";
   const presetParam = searchParams.get("preset") || "";
 
   const initialLesson = useMemo(() => {
@@ -22,6 +28,7 @@ export const MotionStageClient: React.FC = () => {
   }, [presetParam]);
 
   const [lesson, setLesson] = useState<MotionLessonData>(initialLesson);
+  const [activeTaskId, setActiveTaskId] = useState<string>(initialTaskId);
   const [showSubtitles, setShowSubtitles] = useState(true);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [currentFrame, setCurrentFrame] = useState(0);
@@ -31,10 +38,23 @@ export const MotionStageClient: React.FC = () => {
   const [jsonError, setJsonError] = useState("");
   const [remoteStatus, setRemoteStatus] = useState<string>("");
 
+  // Live DeepSeek-V4.1-Flash generation controls
+  const [genQuery, setGenQuery] = useState("");
+  const [genVoice, setGenVoice] = useState(VOICES[0].id);
+  const [generating, setGenerating] = useState(false);
+  const [genProgress, setGenProgress] = useState(0);
+  const [genStageText, setGenStageText] = useState("");
+  const [genError, setGenError] = useState("");
+  const [activeModel, setActiveModel] = useState("");
+
   const playerRef = useRef<PlayerRef>(null);
   const lastBeatKeyRef = useRef<string>("");
 
   const timeline = useMemo(() => computeTimeline(lesson), [lesson]);
+  const hasSyncedAudio = useMemo(
+    () => timeline.flatBeats.some((b) => Boolean(b.beat.audio)),
+    [timeline.flatBeats],
+  );
 
   const activeBeat = useMemo(() => {
     for (let i = 0; i < timeline.flatBeats.length; i++) {
@@ -45,31 +65,121 @@ export const MotionStageClient: React.FC = () => {
     return timeline.flatBeats[timeline.flatBeats.length - 1] || null;
   }, [currentFrame, timeline.flatBeats]);
 
-  // Load remote format:3 lesson if ?task_id= is provided (Phase 2 backend integration ready)
+  // Poll and load remote format:3 lesson whenever activeTaskId is set
   useEffect(() => {
-    if (!taskId) return;
+    if (!activeTaskId) return;
     let cancelled = false;
-    setRemoteStatus("正在加载云端动画课件…");
-    fetch(`/api/v1/video/status?task_id=${encodeURIComponent(taskId)}`)
-      .then((r) => r.json())
-      .then((payload) => {
+
+    async function pollTask() {
+      setRemoteStatus("正在连接动画任务…");
+      for (let attempt = 0; attempt < 160; attempt++) {
         if (cancelled) return;
-        const d = payload && payload.data;
-        if (d && d.format === 3 && d.lesson && Array.isArray(d.lesson.scenes)) {
-          setLesson(d.lesson);
-          setJsonDraft(JSON.stringify(d.lesson, null, 2));
-          setRemoteStatus("");
-        } else {
-          setRemoteStatus("该任务非 format:3 动画格式，已展示示范课件");
+        try {
+          const r = await fetch(`/api/v1/video/status?task_id=${encodeURIComponent(activeTaskId)}`, {
+            cache: "no-store",
+          });
+          const payload = await r.json();
+          if (cancelled) return;
+          if (r.status === 429) {
+            await new Promise((res) => setTimeout(res, 3000));
+            continue;
+          }
+          if (!r.ok) {
+            setRemoteStatus(payload?.error?.message || "未找到远端动画任务，已保留当前演示");
+            setGenerating(false);
+            return;
+          }
+          const d = payload?.data;
+          if (!d || d.format !== 3) {
+            setRemoteStatus("该任务非 format:3 纯代码动画，已展示示范课件");
+            setGenerating(false);
+            return;
+          }
+          setGenProgress(d.progress || 0);
+          if (d.model) setActiveModel(d.model);
+
+          if (d.status === "failed") {
+            const msg = d.error?.message || "动画生成失败";
+            setGenError(msg);
+            setRemoteStatus("");
+            setGenerating(false);
+            return;
+          }
+
+          if (d.status === "slides_ready" && d.lesson && Array.isArray(d.lesson.scenes)) {
+            setLesson(d.lesson);
+            setJsonDraft(JSON.stringify(d.lesson, null, 2));
+            setRemoteStatus("");
+            setGenStageText("");
+            setGenError("");
+            setGenerating(false);
+            setGenProgress(100);
+            setCurrentFrame(0);
+            setTimeout(() => {
+              playerRef.current?.seekTo(0);
+            }, 60);
+            return;
+          }
+
+          // Live stage feedback
+          let stage = "任务排队中…";
+          if (d.status === "generating_outline") stage = "DeepSeek-V4.1-Flash 正在规划 4 幕动画大纲…";
+          else if (d.status === "generating_pages")
+            stage = `DeepSeek-V4.1-Flash 正在并发编排分镜 (${d.pages_done || 0}/${d.pages_total || 4} 幕)…`;
+          else if (d.status === "generating_tts")
+            stage = `正在逐拍合成老师配音与词级时间戳 (${d.tts_done || 0}/${d.tts_total || "?"} 拍)…`;
+          setGenStageText(stage);
+          setRemoteStatus(stage);
+        } catch {
+          if (cancelled) return;
         }
-      })
-      .catch(() => {
-        if (!cancelled) setRemoteStatus("未能读取远端任务，已展示示范课件");
-      });
+        await new Promise((res) => setTimeout(res, 2000));
+      }
+      if (!cancelled) {
+        setGenerating(false);
+        setGenError("生成轮询超时，请稍后刷新重试");
+      }
+    }
+
+    pollTask();
     return () => {
       cancelled = true;
     };
-  }, [taskId]);
+  }, [activeTaskId]);
+
+  const handleGenerateLive = useCallback(
+    async (e?: React.FormEvent) => {
+      if (e) e.preventDefault();
+      const q = genQuery.trim();
+      if (!q || generating) return;
+      setGenerating(true);
+      setGenError("");
+      setGenProgress(5);
+      setGenStageText("正在提交给 DeepSeek-V4.1-Flash…");
+      try {
+        const res = await fetch("/api/v1/motion/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            query: q,
+            style: lesson.theme,
+            voice: genVoice,
+            source: "motion-stage",
+          }),
+        });
+        const payload = await res.json();
+        if (!res.ok) throw new Error(payload?.error?.message || `HTTP ${res.status}`);
+        const newTaskId = payload?.data?.task_id;
+        if (!newTaskId) throw new Error("接口未返回 task_id");
+        setActiveTaskId(newTaskId);
+      } catch (err) {
+        setGenerating(false);
+        setGenStageText("");
+        setGenError(err instanceof Error ? err.message : "提交生成失败");
+      }
+    },
+    [genQuery, genVoice, generating, lesson.theme],
+  );
 
   // Attach Player frame/play/pause/ended listeners
   useEffect(() => {
@@ -94,7 +204,7 @@ export const MotionStageClient: React.FC = () => {
     const onEnded = () => {
       setIsPlaying(false);
       if (isEmbed && window.parent !== window) {
-        window.parent.postMessage({ type: "motion_ended", taskId }, "*");
+        window.parent.postMessage({ type: "motion_ended", taskId: activeTaskId }, "*");
       }
     };
 
@@ -109,7 +219,7 @@ export const MotionStageClient: React.FC = () => {
       player.removeEventListener("pause", onPause);
       player.removeEventListener("ended", onEnded);
     };
-  }, [isEmbed, taskId]);
+  }, [isEmbed, activeTaskId]);
 
   // Emit beat_change to parent host (watch.html notes & progress sync)
   useEffect(() => {
@@ -143,7 +253,10 @@ export const MotionStageClient: React.FC = () => {
         const target = timeline.flatBeats.find(
           (b) => b.sceneIndex === msg.sceneIndex && b.beatIndex === (msg.beatIndex ?? 0),
         );
-        if (target) player?.seekTo(target.globalStart);
+        if (target) {
+          player?.seekTo(target.globalStart);
+          if (msg.autoplay) player?.play();
+        }
       } else if (msg.type === "motion_load_lesson" && msg.lesson?.scenes) {
         setLesson(msg.lesson);
       }
@@ -155,15 +268,22 @@ export const MotionStageClient: React.FC = () => {
     return () => window.removeEventListener("message", onMsg);
   }, [isEmbed, timeline.flatBeats]);
 
-  const handleSelectPreset = useCallback((next: MotionLessonData) => {
-    const withCurrentTheme: MotionLessonData = { ...next, theme: lesson.theme };
-    setLesson(withCurrentTheme);
-    setJsonDraft(JSON.stringify(withCurrentTheme, null, 2));
-    setJsonError("");
-    setCurrentFrame(0);
-    playerRef.current?.seekTo(0);
-    playerRef.current?.play();
-  }, [lesson.theme]);
+  const handleSelectPreset = useCallback(
+    (next: MotionLessonData) => {
+      const withCurrentTheme: MotionLessonData = { ...next, theme: lesson.theme };
+      setActiveTaskId("");
+      setActiveModel("");
+      setRemoteStatus("");
+      setGenError("");
+      setLesson(withCurrentTheme);
+      setJsonDraft(JSON.stringify(withCurrentTheme, null, 2));
+      setJsonError("");
+      setCurrentFrame(0);
+      playerRef.current?.seekTo(0);
+      playerRef.current?.play();
+    },
+    [lesson.theme],
+  );
 
   const handleThemeChange = useCallback((theme: MotionThemeId) => {
     setLesson((prev) => {
@@ -193,10 +313,7 @@ export const MotionStageClient: React.FC = () => {
     setCurrentFrame(frame);
   }, []);
 
-  const inputProps = useMemo(
-    () => ({ lesson, showSubtitles }),
-    [lesson, showSubtitles],
-  );
+  const inputProps = useMemo(() => ({ lesson, showSubtitles }), [lesson, showSubtitles]);
 
   // Full-bleed embed mode for watch.html iframe integration
   if (isEmbed) {
@@ -210,6 +327,7 @@ export const MotionStageClient: React.FC = () => {
           alignItems: "center",
           justifyContent: "center",
           overflow: "hidden",
+          position: "relative",
         }}
       >
         <Player
@@ -241,7 +359,7 @@ export const MotionStageClient: React.FC = () => {
         padding: "20px 28px 40px",
       }}
     >
-      <div style={{ maxWidth: 1460, margin: "0 auto", display: "flex", flexDirection: "column", gap: 18 }}>
+      <div style={{ maxWidth: 1460, margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
         {/* Top Studio Toolbar */}
         <header
           style={{
@@ -273,32 +391,47 @@ export const MotionStageClient: React.FC = () => {
               ← 返回栈知映
             </a>
             <div>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                 <span style={{ fontSize: 17, fontWeight: 800, color: "#F8FAFC" }}>
-                  纯代码动画课堂 · Remotion 试点舞台
+                  栈知映 · 纯代码动画课堂（Remotion）
                 </span>
                 <span
                   style={{
                     fontSize: 11,
                     fontWeight: 700,
-                    padding: "2px 8px",
+                    padding: "2px 9px",
                     borderRadius: 999,
                     background: "rgba(56, 189, 248, 0.16)",
                     border: "1px solid rgba(56, 189, 248, 0.4)",
                     color: "#38BDF8",
                   }}
                 >
-                  format: 3 视觉 Demo
+                  {activeModel ? `DeepSeek (${activeModel})` : "DeepSeek-V4.1-Flash 就绪"}
                 </span>
+                {hasSyncedAudio && (
+                  <span
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      padding: "2px 9px",
+                      borderRadius: 999,
+                      background: "rgba(52, 211, 153, 0.16)",
+                      border: "1px solid rgba(52, 211, 153, 0.45)",
+                      color: "#34D399",
+                    }}
+                  >
+                    🔊 已同步逐拍配音与词级字幕
+                  </span>
+                )}
               </div>
               <div style={{ fontSize: 12, color: "#94A3B8", marginTop: 2 }}>
-                当前内置示范分镜 JSON（零 API Key 可即时试播）；接入 DeepSeek API + Edge-TTS 后将实时生成任意知识点与人声
+                输入任意知识点即可调用 DeepSeek-V4.1-Flash-1017 编排 4 幕纯代码动画并自动配音；也可切换内置示范课程
               </div>
             </div>
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            {/* Lesson Switcher */}
+            {/* Demo Preset Switcher */}
             <div
               style={{
                 display: "flex",
@@ -309,7 +442,7 @@ export const MotionStageClient: React.FC = () => {
               }}
             >
               {DEMO_LESSONS.map((item) => {
-                const active = lesson.id === item.id;
+                const active = !activeTaskId && lesson.id === item.id;
                 return (
                   <button
                     key={item.id}
@@ -318,7 +451,7 @@ export const MotionStageClient: React.FC = () => {
                     style={{
                       border: "none",
                       cursor: "pointer",
-                      padding: "6px 14px",
+                      padding: "6px 13px",
                       borderRadius: 9,
                       fontSize: 13,
                       fontWeight: 700,
@@ -326,13 +459,12 @@ export const MotionStageClient: React.FC = () => {
                       color: active ? "#FFFFFF" : "#94A3B8",
                     }}
                   >
-                    {item.id === "demo-tcp-handshake" ? "TCP 三次握手" : "快速排序实战"}
+                    {item.id === "demo-tcp-handshake" ? "示范：TCP 握手" : "示范：快速排序"}
                   </button>
                 );
               })}
             </div>
 
-            {/* Theme Switcher */}
             <select
               value={lesson.theme}
               onChange={(e) => handleThemeChange(e.target.value as MotionThemeId)}
@@ -354,7 +486,6 @@ export const MotionStageClient: React.FC = () => {
               ))}
             </select>
 
-            {/* Playback speed */}
             <select
               value={playbackRate}
               onChange={(e) => setPlaybackRate(Number(e.target.value))}
@@ -412,20 +543,119 @@ export const MotionStageClient: React.FC = () => {
           </div>
         </header>
 
-        {remoteStatus && (
-          <div
-            style={{
-              padding: "8px 14px",
-              borderRadius: 10,
-              background: "rgba(251, 191, 36, 0.12)",
-              border: "1px solid rgba(251, 191, 36, 0.35)",
-              color: "#FDE68A",
-              fontSize: 13,
-            }}
-          >
-            {remoteStatus}
+        {/* Live DeepSeek-V4.1-Flash Generation Bar */}
+        <form
+          onSubmit={handleGenerateLive}
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 10,
+            padding: "14px 18px",
+            borderRadius: 16,
+            background: "rgba(15, 23, 42, 0.72)",
+            border: "1px solid rgba(56, 189, 248, 0.28)",
+          }}
+        >
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+            <input
+              type="text"
+              value={genQuery}
+              onChange={(e) => setGenQuery(e.target.value)}
+              disabled={generating}
+              placeholder="输入任意知识点实时生成纯代码动画（例如：Redis 持久化 RDB 与 AOF、B+ 树索引、HTTPS TLS 握手、动态规划背包问题）"
+              style={{
+                flex: "1 1 420px",
+                padding: "10px 14px",
+                borderRadius: 12,
+                background: "rgba(7, 11, 20, 0.85)",
+                border: "1px solid rgba(148, 163, 184, 0.25)",
+                color: "#F8FAFC",
+                fontSize: 14,
+                outline: "none",
+              }}
+            />
+            <select
+              value={genVoice}
+              onChange={(e) => setGenVoice(e.target.value)}
+              disabled={generating}
+              style={{
+                background: "rgba(7, 11, 20, 0.85)",
+                color: "#E2E8F0",
+                border: "1px solid rgba(148, 163, 184, 0.25)",
+                borderRadius: 12,
+                padding: "10px 12px",
+                fontSize: 13,
+                fontWeight: 600,
+              }}
+            >
+              {VOICES.map((v) => (
+                <option key={v.id} value={v.id}>
+                  配音：{v.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="submit"
+              disabled={generating || !genQuery.trim()}
+              style={{
+                border: "none",
+                cursor: generating || !genQuery.trim() ? "not-allowed" : "pointer",
+                opacity: generating || !genQuery.trim() ? 0.55 : 1,
+                padding: "10px 20px",
+                borderRadius: 12,
+                background: "linear-gradient(90deg, #0284C7, #4F46E5)",
+                color: "#FFFFFF",
+                fontSize: 14,
+                fontWeight: 800,
+                whiteSpace: "nowrap",
+              }}
+            >
+              {generating ? `生成中 ${genProgress}%…` : "✨ DeepSeek 实时生成动画课"}
+            </button>
           </div>
-        )}
+
+          {(generating || genStageText || remoteStatus) && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#7DD3FC" }}>
+                <span>{genStageText || remoteStatus}</span>
+                <span style={{ fontVariantNumeric: "tabular-nums" }}>{genProgress}%</span>
+              </div>
+              <div
+                style={{
+                  height: 5,
+                  borderRadius: 999,
+                  background: "rgba(148, 163, 184, 0.16)",
+                  overflow: "hidden",
+                }}
+              >
+                <div
+                  style={{
+                    width: `${Math.max(5, genProgress)}%`,
+                    height: "100%",
+                    borderRadius: 999,
+                    background: "linear-gradient(90deg, #38BDF8, #818CF8)",
+                    transition: "width 280ms ease",
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          {genError && (
+            <div
+              style={{
+                padding: "8px 12px",
+                borderRadius: 10,
+                background: "rgba(251, 113, 133, 0.14)",
+                border: "1px solid rgba(251, 113, 133, 0.4)",
+                color: "#FDA4AF",
+                fontSize: 13,
+              }}
+            >
+              生成失败：{genError}
+            </div>
+          )}
+        </form>
 
         {/* Main Workspace: 16:9 Stage + Optional Live DeepSeek JSON Inspector */}
         <div
@@ -500,7 +730,7 @@ export const MotionStageClient: React.FC = () => {
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: `repeat(${Math.min(4, timeline.scenes.length)}, minmax(0, 1fr))`,
+                  gridTemplateColumns: `repeat(${Math.min(4, Math.max(1, timeline.scenes.length))}, minmax(0, 1fr))`,
                   gap: 12,
                 }}
               >
@@ -602,7 +832,7 @@ export const MotionStageClient: React.FC = () => {
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                 <div>
                   <div style={{ fontSize: 14, fontWeight: 800, color: "#E0E7FF" }}>
-                    DeepSeek 目标输出 · format: 3 分镜 JSON
+                    DeepSeek 输出 · format: 3 分镜 JSON
                   </div>
                   <div style={{ fontSize: 12, color: "#94A3B8" }}>
                     直接修改任意标题、节点、代码或口播词，点击应用即可实时重绘
