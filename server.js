@@ -58,6 +58,8 @@ const PUBLIC_ROOT_FILES = new Set([
   "knowledge.html",
   "landing.html",
   "mistake.html",
+  "motion-stage.html",
+  "motion-stage.txt",
   "search.html",
   "skilltree.html",
   "watch.html",
@@ -72,6 +74,7 @@ const PUBLIC_ROOT_FILES = new Set([
 const PUBLIC_ROOT_DIRECTORIES = new Set([
   "_next",
   "_not-found",
+  "motion-stage",
   "originkit",
 ]);
 const PUBLIC_NESTED_FILES = new Set([
@@ -4279,6 +4282,8 @@ async function staticFile(req, res, url, id) {
     throw new ApiError(400, "INVALID_INPUT", "无效的路径编码");
   }
   if (requestPath === "/") requestPath = "/index.html";
+  if (requestPath === "/motion-stage" || requestPath === "/motion-stage/")
+    requestPath = "/motion-stage.html";
   if (requestPath.includes(".."))
     throw new ApiError(403, "FORBIDDEN", "禁止访问该资源");
   const isStorage = requestPath.startsWith("/storage/");

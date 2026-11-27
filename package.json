@@ -21,6 +21,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@remotion/player": "^4.0.547",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^26.4.0",
     "@types/react": "^19.2.18",
@@ -30,6 +31,7 @@
     "postcss": "^8.5.26",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
+    "remotion": "^4.0.547",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2"
   }
