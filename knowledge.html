@@ -324,8 +324,7 @@ async function refreshKB() {
   kb.docs = data.documents || [];
   $('docCount').textContent = kb.docs.length;
   $('chunkCount').textContent = data.chunkCount || 0;
-  $('modeTag').textContent = data.embedding === 'dashscope-text-embedding'
-    ? '词向量: DashScope text-embedding' : '词向量: 本地降级(演示)';
+  $('modeTag').textContent = '词向量: 本地向量索引 · DeepSeek 问答';
   renderFilters();
   renderKB();
 }

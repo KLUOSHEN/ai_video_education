@@ -10,10 +10,8 @@ import { computeTimeline, type MotionLessonData, type MotionThemeId } from "./ty
 
 const SPEEDS = [0.75, 1, 1.25, 1.5];
 const VOICES = [
-  { id: "zh-CN-XiaoxiaoNeural", label: "晓晓 · 女声" },
-  { id: "zh-CN-YunxiNeural", label: "云希 · 男声" },
-  { id: "zh-CN-YunjianNeural", label: "云健 · 沉稳" },
-  { id: "zh-CN-XiaoyiNeural", label: "晓伊 · 柔和" },
+  { id: "stella", label: "海星 · 女声 (DeepSeek)" },
+  { id: "tide", label: "暗潮 · 男声 (DeepSeek)" },
 ];
 
 export const MotionStageClient: React.FC = () => {
@@ -127,7 +125,7 @@ export const MotionStageClient: React.FC = () => {
           else if (d.status === "generating_pages")
             stage = `DeepSeek-V4.1-Flash 正在并发编排分镜 (${d.pages_done || 0}/${d.pages_total || 4} 幕)…`;
           else if (d.status === "generating_tts")
-            stage = `正在逐拍合成老师配音与词级时间戳 (${d.tts_done || 0}/${d.tts_total || "?"} 拍)…`;
+            stage = `DeepSeek 官方 TTS 正在并发合成配音 (${d.tts_done || 0}/${d.tts_total || "?"} 拍)…`;
           setGenStageText(stage);
           setRemoteStatus(stage);
         } catch {

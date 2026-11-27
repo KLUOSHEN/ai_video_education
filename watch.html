@@ -1492,9 +1492,6 @@
       命中缓存并先返回，而这些脚本仍放在文档末尾，v2 课件会随机误入旧播放器，
       最终报“课件没有可用音频”。同步加载本地依赖可消除这个刷新竞态。
     -->
-    <script src="lieflat-charts.js?v=20260914-1"></script>
-    <script src="scene-templates.js?v=20260914-1"></script>
-    <script src="courseware-engine.js?v=20260914-1"></script>
     <script>
         // 播放器底部进度条（.player-overlay）已删除，移除元素统一走空值安全助手，避免 DOM 更新报错
         function _noopEl() {
@@ -2964,8 +2961,8 @@
                     if (data.status === 'queued') descEl.textContent = '任务已提交，正在排队…';
                     else if (data.status === 'generating_outline') descEl.textContent = 'AI 正在规划课程大纲… (' + (data.progress || 8) + '%)';
                     else if (data.status === 'generating_pages') descEl.textContent = '逐页生成中' + (data.pages_total ? '：第 ' + (data.pages_done || 0) + '/' + data.pages_total + ' 页' : '') + ' (' + (data.progress || 15) + '%)';
-                    else if (data.status === 'generating') descEl.textContent = 'Qwen-Max 正在生成教学讲稿… (' + (data.progress || 20) + '%)';
-                    else if (data.status === 'generating_tts') descEl.textContent = 'Qwen CosyVoice 正在合成语音配音… (' + (data.progress || 50) + '%)';
+                    else if (data.status === 'generating') descEl.textContent = 'DeepSeek-V4.1-Flash 正在生成教学讲稿… (' + (data.progress || 20) + '%)';
+                    else if (data.status === 'generating_tts') descEl.textContent = 'DeepSeek 官方 TTS 正在合成语音配音… (' + (data.progress || 50) + '%)';
                     else if (data.status === 'failed') {
                         descEl.textContent = '生成失败：' + (data.error?.message || '请稍后重试') + '。请返回重新生成。';
                         return;
@@ -2989,7 +2986,7 @@
 
             // 设置元数据
             document.getElementById('videoDuration').textContent = slides.length + ' 页';
-            document.getElementById('videoScenes').textContent = 'Qwen-Max';
+            document.getElementById('videoScenes').textContent = 'DeepSeek-V4.1-Flash';
             document.getElementById('videoViews').textContent = 'AI生成';
             document.getElementById('sidebarCol').style.display = 'block';
             window._slidesData = slides;
@@ -3070,7 +3067,7 @@
             // pages[].narration，因此会误报“课件没有可用音频”。
             if (window._isCourseware && typeof window.CoursewarePlayer !== 'function') {
                 console.error('[courseware.runtime] CoursewarePlayer was not loaded before initialization');
-                descEl.textContent = '课件播放器组件加载失败，请刷新页面；若仍失败请检查 courseware-engine.js 是否可访问。';
+                descEl.textContent = '课件播放器组件加载失败，请刷新页面；若仍失败请检查 motion-stage 是否可访问。';
                 return false;
             }
             if (window._isCourseware) {
@@ -4881,7 +4878,7 @@
                 </div>
                 ${bottomBar}
                 <div style="padding:10px 30px;background:#f8fafc;display:flex;align-items:center;justify-content:space-between;font-size:11px;color:${textSub};border-top:1px solid #e2e8f0;">
-                    <span><i class="fas fa-graduation-cap" style="color:${accent};margin-right:4px;"></i> Qwen-Max 生成</span>
+                    <span><i class="fas fa-graduation-cap" style="color:${accent};margin-right:4px;"></i> DeepSeek-V4.1-Flash 生成</span>
                     <div style="display:flex;align-items:center;gap:8px;">
                         <div style="display:flex;align-items:center;gap:4px;">${dots}</div>
                     </div>

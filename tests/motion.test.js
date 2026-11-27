@@ -98,12 +98,35 @@ test("parseVttWordTimings 正确将 Edge-TTS WebVTT 转为词级归一化时间�
   assert.ok(timings[timings.length - 1].endRatio <= 1);
 });
 
+test("fixAndMeasureWav 修正 DeepSeek 流式 WAV 占位头并精确计算时长", () => {
+  // 24kHz, 16-bit mono PCM => byteRate = 48000 bytes/sec, 2 秒数据 = 96000 字节
+  const pcmLen = 96000;
+  const raw = Buffer.alloc(44 + pcmLen, 0);
+  raw.write("RIFF", 0, "ascii");
+  raw.writeUInt32LE(0xffffffff, 4); // 流式占位长度
+  raw.write("WAVE", 8, "ascii");
+  raw.write("fmt ", 12, "ascii");
+  raw.writeUInt32LE(16, 16);
+  raw.writeUInt16LE(1, 20); // PCM
+  raw.writeUInt16LE(1, 22); // mono
+  raw.writeUInt32LE(24000, 24);
+  raw.writeUInt32LE(48000, 28); // byteRate
+  raw.writeUInt16LE(2, 32);
+  raw.writeUInt16LE(16, 34);
+  raw.write("data", 36, "ascii");
+  raw.writeUInt32LE(0xffffffff, 40); // 流式占位 data 长度
+
+  const { buf, durationMs } = MOTION_SCHEMA.fixAndMeasureWav(raw);
+  assert.equal(durationMs, 2000);
+  assert.equal(buf.readUInt32LE(4), 44 + pcmLen - 8);
+  assert.equal(buf.readUInt32LE(40), pcmLen);
+});
+
 test("POST /api/v1/motion/generate 创建 format:3 任务并可由 status 查询", async () => {
   const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "ai-edu-motion-test-"));
   const prevData = process.env.APP_DATA_DIR;
   const prevStorage = process.env.APP_STORAGE_DIR;
   const prevDs = process.env.DEEPSEEK_API_KEY;
-  const prevQwen = process.env.QWEN_API_KEY;
   const prevArk = process.env.ARK_API_KEY;
 
   process.env.APP_DATA_DIR = path.join(tempRoot, "data");
@@ -113,7 +136,6 @@ test("POST /api/v1/motion/generate 创建 format:3 任务并可由 status 查询
   const app = require("../server");
   // 在 server.js 加载完 .env 之后清空密钥，确保单元测试离线可控、不消耗真实额度
   delete process.env.DEEPSEEK_API_KEY;
-  delete process.env.QWEN_API_KEY;
   delete process.env.ARK_API_KEY;
   await app.store.init();
   await new Promise((resolve) => app.server.listen(0, resolve));
@@ -149,7 +171,6 @@ test("POST /api/v1/motion/generate 创建 format:3 任务并可由 status 查询
     if (prevData === undefined) delete process.env.APP_DATA_DIR; else process.env.APP_DATA_DIR = prevData;
     if (prevStorage === undefined) delete process.env.APP_STORAGE_DIR; else process.env.APP_STORAGE_DIR = prevStorage;
     if (prevDs !== undefined) process.env.DEEPSEEK_API_KEY = prevDs;
-    if (prevQwen !== undefined) process.env.QWEN_API_KEY = prevQwen;
     if (prevArk !== undefined) process.env.ARK_API_KEY = prevArk;
     delete require.cache[require.resolve("../server")];
     await fs.rm(tempRoot, { recursive: true, force: true });

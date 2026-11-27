@@ -15,17 +15,11 @@ FROM node:20-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     PORT=3000 \
     APP_DATA_DIR=/app/data \
-    APP_STORAGE_DIR=/app/storage \
-    PYTHON=python
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates python3 python3-pip python-is-python3 \
-    && pip3 install --break-system-packages --no-cache-dir "edge-tts>=6.1,<8" \
-    && rm -rf /var/lib/apt/lists/*
+    APP_STORAGE_DIR=/app/storage
 
 WORKDIR /app
-COPY --chown=node:node server.js pptx.js ppt-schema.js pptx-svg.js courseware-schema.js motion-schema.js rag.js workflow.js edge_tts_wrap.py ./
-COPY --chown=node:node courseware-engine.js lieflat-charts.js lucide-unify.js mdrender.js scene-templates.js skilltree-data.js vortex.js ./
+COPY --chown=node:node server.js motion-schema.js rag.js workflow.js ./
+COPY --chown=node:node lucide-unify.js mdrender.js skilltree-data.js vortex.js ./
 COPY --chown=node:node *.html ./
 COPY --chown=node:node skill/index.html ./skill/
 COPY --chown=node:node skilltree-app/generate.html skilltree-app/lucide-unify.js skilltree-app/skilltree-data.js skilltree-app/skilltree.html ./skilltree-app/

@@ -2572,7 +2572,7 @@
             showAILoading('生成教学视频', '正在构建「' + q + '」的学习路径…', { busyText: '视频生成中 · ' + q });
 
             try {
-                const genUrl = _cwMode ? '/api/v1/courseware/generate' : '/api/v1/video/generate';
+                const genUrl = '/api/v1/motion/generate';
                 const response = await fetch(genUrl, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -2624,7 +2624,7 @@
                         document.getElementById('aiLoadingSkeletonText').textContent = sp.data.format === 3 ? 'DeepSeek-V4.1-Flash 正在并发编写动画分镜与口播词…' : 'AI 正在逐页撰写要点、图表与讲解…';
                         setGenPages(pt, pd);
                     } else if (st === 'generating') {
-                        sub.textContent = 'Qwen-Max 正在生成教学讲稿… (' + (sp.data.progress || 20) + '%)';
+                        sub.textContent = 'DeepSeek-V4.1-Flash 正在生成教学讲稿… (' + (sp.data.progress || 20) + '%)';
                         document.getElementById('aiLoadingSkeletonText').textContent = '正在生成讲稿文本…';
                         setGenPages(0, 0);
                     } else if (st === 'generating_narration') {
@@ -2635,7 +2635,7 @@
                     } else if (st === 'generating_tts') {
                         // 语音合成阶段无有意义的内容形状：切换为 role=status 的 spinner
                         const tt = sp.data.tts_total || 0, td = sp.data.tts_done || 0;
-                        showAILoading('生成教学视频', (_cwMode ? 'Edge-TTS 正在逐句合成配音' : 'Qwen CosyVoice 正在合成语音配音') + (tt ? '：' + td + '/' + tt + ' 句' : '') + ' (' + (sp.data.progress || 50) + '%)', { cycle: false, mode: 'spinner' });
+                        showAILoading('生成教学视频', (_cwMode ? 'DeepSeek 官方 TTS 正在合成配音' : 'DeepSeek TTS 正在合成语音配音') + (tt ? '：' + td + '/' + tt + ' 句' : '') + ' (' + (sp.data.progress || 50) + '%)', { cycle: false, mode: 'spinner' });
                         setGenProgress(sp.data.progress || 50);
                         setGenPages(0, 0);
                     }

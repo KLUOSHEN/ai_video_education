@@ -4,33 +4,22 @@
  *
  * 职责:
  *   1. 文档切片: 将讲义/教材等长文本按段落切分为定长、带重叠的 chunk
- *   2. 向量化:    调用阿里云百炼 DashScope text-embedding 生成 chunk 向量;
- *                未配置 QWEN_API_KEY 时降级为本地字符 n-gram 哈希向量(演示/离线可用)
- *   3. 检索:      对用户提问做相同向量化, 余弦相似度取 Top-K 片段
- *   4. 持久化:    文档与向量索引落盘到 data/rag-index.json(与 store.json 分离, 避免膨胀)
+ *   2. 向量化:   本地字符一/二元组归一化向量(零外部依赖、离线/高并发即时检索)
+ *   3. 检索:     对用户提问做相同向量化, 余弦相似度取 Top-K 片段
+ *   4. 持久化:   文档与向量索引落盘到 data/rag-index.json + data/rag-index.vectors.bin
  *
- * 端点配套见 server.js 中 /knowledge/* 路由。
+ * 端点配套见 server.js 中 /knowledge/* 路由（问答生成由 DeepSeek-V4.1-Flash 驱动）。
  */
 const fs = require('fs/promises');
 const path = require('path');
 const crypto = require('crypto');
 
-const EMBEDDING_MODEL = process.env.EMBEDDING_MODEL || 'text-embedding-v4';
-const EMBEDDING_ENDPOINT =
-  'https://dashscope.aliyuncs.com/compatible-mode/v1/embeddings';
-
-// 本地降级向量维度(仅无 Key 时使用); 真实 embedding 维度由模型决定
 const LOCAL_DIM = 256;
 const CHUNK_SIZE = 400; // 目标每个 chunk 字符数
 const CHUNK_OVERLAP = 40; // chunk 之间重叠字符数
 
 /* ───────────────────────── 持久化 ───────────────────────── */
 
-/**
- * 向量二进制格式(rag-index.vectors.bin):
- *   [u32 向量数量 N]
- *   重复 N 次: [u32 dim][float32 * dim]
- */
 function serializeVectors(vectors) {
   let size = 4;
   for (const v of vectors) size += 4 + v.length * 4;
@@ -88,13 +77,11 @@ class RagIndex {
       await this.persist();
       return;
     }
-    // 加载向量
     try {
       const vbuf = await fs.readFile(this.vecFile);
       this.vectors = parseVectors(vbuf);
     } catch (e) {
       if (e.code !== 'ENOENT') throw e;
-      // 无向量文件: 用旧的稀疏 embedding 重建二进制, 并补齐/重排 vIndex
       this.vectors = this.data.chunks.map((c) =>
         c.embedding
           ? Float32Array.from(toDense(c.embedding, c.embedding.dim))
@@ -107,9 +94,16 @@ class RagIndex {
         });
         await this.persist();
       } else {
-        // 极旧格式无任何向量: 置空
         this.vectors = [];
       }
+    }
+    // 若磁盘旧索引维度与当前本地向量不一致，自动平滑重建，确保余弦检索准确
+    if (this.data.chunks.length && (!this.vectors.length || this.vectors[0]?.length !== LOCAL_DIM)) {
+      this.vectors = this.data.chunks.map((c, i) => {
+        c.vIndex = i;
+        return Float32Array.from(localEmbed(c.text));
+      });
+      await this.persist();
     }
   }
   persist() {
@@ -125,16 +119,11 @@ class RagIndex {
 
 /* ───────────────────────── 切片 ───────────────────────── */
 
-/**
- * 将长文本切分为带重叠的片段。
- * 优先按换行/句号/逗号等自然边界切，避免切开句子。
- */
 function chunkText(text) {
   const clean = String(text || '')
     .replace(/\s+/g, ' ')
     .trim();
   if (!clean) return [];
-  // 先按句读边界(。！？；!?;\n)粗分，再按 CHUNK_SIZE 合并
   const sentences = clean
     .split(/(?<=[。！？；!?;])|(?<=\n)/)
     .map((s) => s.trim())
@@ -142,7 +131,6 @@ function chunkText(text) {
   const chunks = [];
   let buf = '';
   for (const s of sentences) {
-    // 单句过长时内部再硬切
     if (s.length > CHUNK_SIZE) {
       if (buf) { chunks.push(buf); buf = ''; }
       for (let i = 0; i < s.length; i += CHUNK_SIZE - CHUNK_OVERLAP) {
@@ -161,9 +149,8 @@ function chunkText(text) {
   return chunks;
 }
 
-/* ───────────────────────── 向量化 ───────────────────────── */
+/* ───────────────────────── 本地向量化 ───────────────────────── */
 
-/** 本地降级向量: 字符二元组哈希 → 归一化向量(固定维度, 无需 Key 也能跑通) */
 function localEmbed(text) {
   const vec = new Array(LOCAL_DIM).fill(0);
   const s = String(text || '').toLowerCase();
@@ -174,7 +161,6 @@ function localEmbed(text) {
     const h = crypto.createHash('sha1').update(g).digest()[0] % LOCAL_DIM;
     vec[h] += 1;
   }
-  // 归一化(余弦要求单位向量)
   let norm = 0;
   for (let i = 0; i < LOCAL_DIM; i++) norm += vec[i] * vec[i];
   norm = Math.sqrt(norm) || 1;
@@ -182,69 +168,12 @@ function localEmbed(text) {
   return vec;
 }
 
-/** 真实 embedding: 调用 DashScope text-embedding(批量)。失败抛错。 */
-async function remoteEmbed(batch) {
-  const apiKey = process.env.QWEN_API_KEY;
-  if (!apiKey) throw new Error('未配置 QWEN_API_KEY，无法调用真实 embedding');
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 90000);
-  try {
-    const res = await fetch(EMBEDDING_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: EMBEDDING_MODEL,
-        input: batch,
-        encoding_format: 'float',
-      }),
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      const text = await res.text();
-      throw new Error(`embedding ${res.status}: ${text.slice(0, 400)}`);
-    }
-    const data = await res.json();
-    const embeds = Array.isArray(data.data) ? data.data : [];
-    const byIndex = new Map(embeds.map((e) => [e.index, e.embedding]));
-    return batch.map((_, i) => byIndex.get(i) || null);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/** 向量化一组文本: 有 Key 走真实 embedding(分小批并行), 否则降级本地向量。 */
 async function embedTexts(texts) {
-  const useRemote = !!process.env.QWEN_API_KEY;
-  if (!useRemote) return texts.map(localEmbed);
-  const BATCH = 10; // DashScope text-embedding 单次批量上限
-  const CONCURRENCY = 4; // 并行批次数(避免限流又显著提速)
-  // 先按批次切分, 保留顺序
-  const slices = [];
-  for (let i = 0; i < texts.length; i += BATCH) slices.push(texts.slice(i, i + BATCH));
-  const result = new Array(texts.length);
-  let next = 0;
-  async function worker() {
-    while (next < slices.length) {
-      const idx = next++;
-      const vecs = await remoteEmbed(slices[idx]);
-      for (const v of vecs) if (!v) throw new Error('embedding 返回不完整，请检查模型支持 text-embedding');
-      // 按原文本下标回填
-      const start = idx * BATCH;
-      for (let k = 0; k < vecs.length; k++) result[start + k] = vecs[k];
-    }
-  }
-  await Promise.all(
-    Array.from({ length: Math.min(CONCURRENCY, slices.length) }, () => worker()),
-  );
-  return result;
+  return texts.map(localEmbed);
 }
 
 /* ───────────────────────── 检索 ───────────────────────── */
 
-/** 计算两个向量的余弦相似度(支持 Float32Array / Array)。 */
 function cosine(a, b) {
   const len = Math.max(a.length, b.length);
   let dot = 0, na = 0, nb = 0;
@@ -259,7 +188,6 @@ function cosine(a, b) {
   return denom === 0 ? 0 : dot / denom;
 }
 
-/** 旧格式迁移用: 稀疏 → 稠密数组(仅读取旧索引时调用)。 */
 function toDense(sparse, dim) {
   const d = dim || 0;
   const arr = new Array(d).fill(0);
@@ -273,7 +201,6 @@ function toDense(sparse, dim) {
 
 /* ───────────────────────── 文档管理 ───────────────────────── */
 
-/** 入库：切片 + 向量化 + 持久化。meta 可含 category / sourceType / sourceLoc 等结构化信息。 */
 async function ingest(index, title, text, meta = {}) {
   const chunks = chunkText(text);
   if (!chunks.length)
@@ -315,7 +242,6 @@ async function ingest(index, title, text, meta = {}) {
 async function removeDoc(index, id) {
   const before = index.data.documents.length;
   index.data.documents = index.data.documents.filter((d) => d.id !== id);
-  // 重建 chunks 与 vectors 的一一对应(删除目标文档的所有向量并重排 vIndex)
   const kept = index.data.chunks.filter((c) => c.docId !== id);
   const keptVectors = kept.map((c) => index.vectors[c.vIndex]);
   kept.forEach((c, i) => { c.vIndex = i; });
@@ -326,11 +252,7 @@ async function removeDoc(index, id) {
   return true;
 }
 
-/* ───────────────────────── 异步检索(供路由用) ───────────────────────── */
-
-/** 异步向量化提问并检索(真实/本地 embedding 二选一并保持一致)。入口统一走这里。 */
 async function retrieveAsync(index, query, topK = 4) {
-  // 与入库一致的 embedding 通道
   const vec = (await embedTexts([String(query || '')]))[0];
   const qvec = Float32Array.from(vec);
   const scored = index.data.chunks.map((c) => {

@@ -13,7 +13,7 @@ const { cleanText, generateQuestions, buildLessonPlan, grade, encryptSensitive, 
 
 let baseUrl;
 test.before(async () => {
-  process.env.QWEN_API_KEY = '';
+  process.env.DEEPSEEK_API_KEY = '';
   process.env.ARK_API_KEY = '';
   process.env.TTS_PROVIDER_URL = '';
   process.env.VIDEO_PROVIDER_URL = '';
@@ -198,7 +198,7 @@ test('video/generate 处理 persona（拒绝提示注入、接受正常内容）
     body: JSON.stringify({ query: 'TCP 三次握手', persona: '学生昵称「小明」；年级：高二' }),
   });
   assert.equal(ok.status, 201);
-  // 等待后台任务到达终态（测试中无 QWEN/ARK Key，会快速 failed），避免遗留异步活动影响临时目录清理
+  // 等待后台任务到达终态（测试中无 DEEPSEEK/ARK Key，会快速 failed），避免遗留异步活动影响临时目录清理
   const taskId = (await ok.json()).data.task_id;
   for (let i = 0; i < 20; i += 1) {
     const status = (await (await fetch(`${baseUrl}/video/status?task_id=${taskId}`)).json()).data.status;
@@ -222,8 +222,10 @@ test('GET /video/tasks 按 query 返回该知识点最近生成的视频任务',
   const coursewareTask = 'courseware-ready-kmp-test';
   await store.add('coursewareTasks', {
     id: coursewareTask,
+    format: 3,
     query,
     pages: [{ title: 'KMP 概述', narration: [] }],
+    lesson: { version: 3, id: coursewareTask, topic: query, fps: 30, width: 1920, height: 1080, theme: 'dark-tech', scenes: [] },
     status: 'slides_ready',
     progress: 100,
     createdAt: '2099-01-01T00:00:00.000Z',
@@ -235,7 +237,7 @@ test('GET /video/tasks 按 query 返回该知识点最近生成的视频任务',
   const found = (await lookup.json()).data;
   assert.equal(found.query, query);
   assert.equal(found.task_id, coursewareTask, '应优先返回已就绪的真课件任务');
-  assert.equal(found.format, 2);
+  assert.equal(found.format, 3);
 
   // watch-page 再次打开同一知识点时复用该任务，不创建重复课件。
   const beforeCount = store.data.coursewareTasks.length;

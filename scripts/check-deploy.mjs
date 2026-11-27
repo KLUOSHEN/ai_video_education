@@ -48,14 +48,14 @@ const productionChecks = [
 for (const [name, valid, message] of productionChecks) {
   if (!valid(setting(name, envFile))) warnings.push(`${name}：${message}`);
 }
-if (!setting("QWEN_API_KEY", envFile) && !setting("ARK_API_KEY", envFile)) {
-  warnings.push("未配置 QWEN_API_KEY 或 ARK_API_KEY，真实 AI 生成会回退或失败");
+if (!setting("DEEPSEEK_API_KEY", envFile) && !setting("ARK_API_KEY", envFile)) {
+  warnings.push("未配置 DEEPSEEK_API_KEY（主力）或 ARK_API_KEY（豆包暂存备用），真实 AI 生成会回退或失败");
 }
 if (!setting("APP_DATA_DIR", envFile) || !setting("APP_STORAGE_DIR", envFile)) {
   warnings.push("未同时配置 APP_DATA_DIR / APP_STORAGE_DIR；云平台上请指向持久卷");
 }
-for (const name of ["DOUBAO_TTS_API_KEY", "TTS_PROVIDER"]) {
-  if (setting(name, envFile)) warnings.push(`${name} 当前未被 server.js 使用，可从 .env 移除`);
+for (const name of ["QWEN_API_KEY", "QWEN_IMAGE_API_KEY", "DOUBAO_TTS_API_KEY", "TTS_PROVIDER"]) {
+  if (setting(name, envFile)) warnings.push(`${name} 已从主服务移除，可从 .env 清理`);
 }
 
 if (strict && warnings.length) errors.push(...warnings.splice(0));

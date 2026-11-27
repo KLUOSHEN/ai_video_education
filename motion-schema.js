@@ -584,7 +584,7 @@ ${templatesSpec[tpl] || templatesSpec["title-hero"]}
   return { system, user };
 }
 
-// ── 零依赖 MP3 精确时长解析器（兼容 Edge-TTS 与 Qwen CosyVoice）──
+// ── 零依赖 MP3 精确时长解析器（通用 MP3 音频帧时长解析工具）──
 const MPEG1_BITRATES = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0];
 const MPEG2_BITRATES = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0];
 const SAMPLE_RATES = {
@@ -692,6 +692,44 @@ function parseVttWordTimings(vttText, totalDurationMs) {
   return out;
 }
 
+// ── 零依赖 WAV 头修正与精确时长解析（适配 DeepSeek 官方流式 WAV TTS）──
+// DeepSeek POST /v1/tools/tts 流式返回的 WAV 头部 data/RIFF 长度可能为 0xFFFFFFFF 占位符，
+// 落盘前修正为真实字节长度可确保所有浏览器精确显示总时长与拖动 seek。
+function fixAndMeasureWav(rawBuf) {
+  if (!Buffer.isBuffer(rawBuf) || rawBuf.length < 44) return { buf: rawBuf, durationMs: 0 };
+  if (rawBuf.subarray(0, 4).toString("ascii") !== "RIFF" || rawBuf.subarray(8, 12).toString("ascii") !== "WAVE") {
+    return { buf: rawBuf, durationMs: 0 };
+  }
+  const buf = Buffer.from(rawBuf);
+  let byteRate = 0;
+  let dataOffset = -1;
+  let declaredDataSize = 0;
+  let off = 12;
+  while (off + 8 <= buf.length) {
+    const id = buf.subarray(off, off + 4).toString("ascii");
+    const sz = buf.readUInt32LE(off + 4);
+    if (id === "fmt " && off + 8 + 16 <= buf.length) {
+      byteRate = buf.readUInt32LE(off + 16);
+    } else if (id === "data") {
+      dataOffset = off;
+      declaredDataSize = sz;
+      break;
+    }
+    if (sz === 0xffffffff || off + 8 + sz > buf.length) break;
+    off += 8 + sz + (sz % 2);
+  }
+  if (dataOffset < 0) return { buf, durationMs: 0 };
+  const actualDataBytes = Math.max(0, buf.length - (dataOffset + 8));
+  // 修正流式占位头
+  buf.writeUInt32LE(Math.max(0, buf.length - 8), 4);
+  if (declaredDataSize === 0xffffffff || declaredDataSize > actualDataBytes || declaredDataSize === 0) {
+    buf.writeUInt32LE(actualDataBytes, dataOffset + 4);
+  }
+  const effectiveBytes = Math.min(actualDataBytes, declaredDataSize > 0 && declaredDataSize !== 0xffffffff ? declaredDataSize : actualDataBytes);
+  const durationMs = byteRate > 0 ? Math.round((effectiveBytes / byteRate) * 1000) : 0;
+  return { buf, durationMs };
+}
+
 module.exports = {
   MOTION_FPS,
   MOTION_WIDTH,
@@ -704,6 +742,7 @@ module.exports = {
   validateMotionLesson,
   buildMotionOutlinePrompt,
   buildMotionScenePrompt,
+  fixAndMeasureWav,
   parseMp3DurationMs,
   parseVttWordTimings,
 };
