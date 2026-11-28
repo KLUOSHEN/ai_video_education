@@ -9,7 +9,7 @@ const MOTION_FPS = 30;
 const MOTION_WIDTH = 1920;
 const MOTION_HEIGHT = 1080;
 
-const MOTION_TEMPLATES = ["title-hero", "flow-graph", "code-trace", "compare-cards"];
+const MOTION_TEMPLATES = ["title-hero", "flow-graph", "code-trace", "compare-cards", "formula-derive"];
 const TONES = ["primary", "secondary", "success", "warn", "danger", "neutral"];
 const TRANSITIONS = ["fade", "slide", "zoom"];
 
@@ -316,6 +316,79 @@ function normalizeCompareCardsProps(raw) {
   };
 }
 
+function cleanLatex(v, maxLen = 180) {
+  if (v == null) return "";
+  return String(v)
+    .replace(/\r?\n/g, " ")
+    .replace(/^\$\$|\$\$$/g, "")
+    .replace(/^\$|\$$/g, "")
+    .trim()
+    .slice(0, maxLen);
+}
+
+function normalizeFormulaDeriveProps(raw, sceneTitle) {
+  const p = raw && typeof raw === "object" ? raw : {};
+  const rawSteps = Array.isArray(p.steps) ? p.steps.slice(0, 4) : [];
+  const steps = rawSteps
+    .map((s, i) => ({
+      id: cleanStr(s?.id, 28) || `step-${i + 1}`,
+      label: cleanStr(s?.label, 28) || `推导 0${i + 1}`,
+      latex: cleanLatex(s?.latex || s?.formula, 180),
+      note: cleanStr(s?.note || s?.desc, 42),
+      tone: cleanTone(s?.tone, ["primary", "secondary", "success", "warn"][i % 4]),
+    }))
+    .filter((s) => s.latex);
+
+  if (!steps.length) {
+    steps.push(
+      { id: "step-1", label: "核心定义", latex: "f(x) = \\sum_{i=1}^{n} w_i x_i + b", note: "线性加权组合", tone: "primary" },
+      { id: "step-2", label: "归一化输出", latex: "p_i = \\frac{e^{z_i}}{\\sum_{j=1}^{n} e^{z_j}}", note: "映射为概率分布", tone: "success" },
+    );
+  }
+
+  const rawSyms = Array.isArray(p.symbols) ? p.symbols.slice(0, 4) : [];
+  const symbols = rawSyms
+    .map((sy, i) => ({
+      sym: cleanLatex(sy?.sym || sy?.symbol, 48) || `x_${i + 1}`,
+      name: cleanStr(sy?.name || sy?.label, 22) || `符号 ${i + 1}`,
+      meaning: cleanStr(sy?.meaning || sy?.desc, 48) || "关键计算项",
+      tone: cleanTone(sy?.tone, ["primary", "secondary", "success", "warn"][i % 4]),
+    }))
+    .filter((sy) => sy.sym);
+
+  let matrix = null;
+  if (p.matrix && typeof p.matrix === "object" && Array.isArray(p.matrix.values) && p.matrix.values.length >= 2) {
+    const rows = p.matrix.values.slice(0, 4);
+    const colCount = Math.min(4, Math.max(2, ...(rows.map((r) => (Array.isArray(r) ? r.length : 0)))));
+    const values = rows.map((r) =>
+      Array.from({ length: colCount }, (_, ci) => {
+        const n = Number(Array.isArray(r) ? r[ci] : 0);
+        return Number.isFinite(n) ? Number(n.toFixed(3)) : 0;
+      }),
+    );
+    const rowLabels = Array.from({ length: values.length }, (_, ri) =>
+      cleanStr(p.matrix.rowLabels?.[ri], 12) || `R${ri + 1}`,
+    );
+    const colLabels = Array.from({ length: colCount }, (_, ci) =>
+      cleanStr(p.matrix.colLabels?.[ci], 12) || `C${ci + 1}`,
+    );
+    matrix = {
+      title: cleanStr(p.matrix.title, 36) || "数值权重矩阵",
+      rowLabels,
+      colLabels,
+      values,
+      caption: cleanStr(p.matrix.caption, 38),
+    };
+  }
+
+  return {
+    subtitle: cleanStr(p.subtitle, 56) || cleanStr(sceneTitle, 56),
+    steps,
+    symbols,
+    matrix,
+  };
+}
+
 function normalizeCamera(cam) {
   if (!cam || typeof cam !== "object") return undefined;
   return {
@@ -420,6 +493,22 @@ function normalizeBeatAction(template, rawAction, props, beatIdx, totalBeats) {
     if (a.highlightBar != null && props.bars.length) {
       out.highlightBar = Math.round(clamp(a.highlightBar, 0, props.bars.length - 1, 0));
     }
+  } else if (template === "formula-derive") {
+    const stepCount = props.steps.length;
+    out.revealSteps = Math.round(clamp(a.revealSteps, 1, stepCount, Math.min(stepCount, beatIdx + 1)));
+    out.focusStep = Math.round(clamp(a.focusStep, 0, stepCount - 1, out.revealSteps - 1));
+    if (a.focusSymbol != null && props.symbols.length) {
+      out.focusSymbol = Math.round(clamp(a.focusSymbol, 0, props.symbols.length - 1, 0));
+    } else {
+      out.focusSymbol = null;
+    }
+    if (props.matrix) {
+      out.showMatrix = Boolean(a.showMatrix || beatIdx >= Math.max(1, totalBeats - 2));
+      if (a.focusMatrixRow != null) {
+        out.focusMatrixRow = Math.round(clamp(a.focusMatrixRow, 0, props.matrix.values.length - 1, 0));
+      }
+    }
+    if (a.intuition) out.intuition = cleanStr(a.intuition, 64);
   }
   return out;
 }
@@ -442,6 +531,7 @@ function validateMotionScene(rawScene, sceneIdx, fps = MOTION_FPS) {
   if (template === "title-hero") props = normalizeTitleHeroProps(rawScene.props, title);
   else if (template === "flow-graph") props = normalizeFlowGraphProps(rawScene.props);
   else if (template === "code-trace") props = normalizeCodeTraceProps(rawScene.props);
+  else if (template === "formula-derive") props = normalizeFormulaDeriveProps(rawScene.props, title);
   else props = normalizeCompareCardsProps(rawScene.props);
 
   const rawBeats = Array.isArray(rawScene.beats) ? rawScene.beats : [];
@@ -535,14 +625,15 @@ ${persona ? `学员背景：${persona}\n` : ""}${kbContext ? `【知识库优先
 可选动画组件（template 必须逐字一致）：
 1. "title-hero"：开场引入或结尾复盘（大标题 + 3 张核心概念胶囊）
 2. "flow-graph"：动态原理流程图/架构交互/状态机（2-4 节点 + 逐帧描边箭头 + 发光数据包飞行 + 连续镜头跟随）
-3. "code-trace"：代码逐行高亮追踪 + 右侧实时变量监控与可选数组指针演进（适合编程/算法/API 实现）
-4. "compare-cards"：2-3 张结构化知识对比卡 + 底部动态生长量化柱状图（适合方案权衡/优缺点/复杂度对比）
+3. "formula-derive"：数理公式逐步推导舞台 + 关键符号拆解卡 + 可选数值矩阵/注意力热力图（凡涉及数学公式、深度学习/注意力/损失函数、递推复杂度证明、物理定理推导时优先选用！）
+4. "code-trace"：代码逐行高亮追踪 + 右侧实时变量监控与可选数组指针演进（适合编程/算法/API 实现）
+5. "compare-cards"：2-3 张结构化知识对比卡 + 底部动态生长量化柱状图（适合方案权衡/优缺点/复杂度对比）
 
 严格输出 JSON：
-{"category":"学科分类(6字内)","scenes":[{"kicker":"01 · 阶段名","title":"幕标题(24字内)","template":"title-hero|flow-graph|code-trace|compare-cards","goal":"这一幕要讲透的核心原理/数据/代码(1-2句)"}]}
+{"category":"学科分类(6字内)","scenes":[{"kicker":"01 · 阶段名","title":"幕标题(24字内)","template":"title-hero|flow-graph|formula-derive|code-trace|compare-cards","goal":"这一幕要讲透的核心原理/公式/数据/代码(1-2句)"}]}
 
 编排规则：
-- 固定 4 幕：第 1 幕用 title-hero（抛核心问题），第 2 幕必用 flow-graph（拆核心机制），第 3 幕按主题选 code-trace（偏算法/编程）或 compare-cards（偏原理/概念对比），第 4 幕用 compare-cards 或 title-hero（深度对比/面试考点收束）。
+- 固定 4 幕：第 1 幕用 title-hero（抛核心问题），中间两幕按主题本质从 flow-graph / formula-derive / code-trace 中挑选最贴切的 2 种不同组件（数理/AI/算法分析类务必安排一幕 formula-derive），第 4 幕用 compare-cards 或 title-hero（深度对比/考点收束）。
 - 保证 4 幕递进清晰、信息密度高，禁止空洞泛泛而谈。`;
   return { system, user };
 }
@@ -557,6 +648,10 @@ beats[].action：{"revealCount":1~3,"focusTag":0~2,"camera":{"x":0,"y":0,"scale"
 {"canvasHint":"一句话说明动态演示内容","nodes":[{"id":"n1","label":"节点名(14字内)","sub":"核心说明(22字内)","tone":"primary|secondary|success|warn","initialBadge":"初始状态(10字内)"}],"edges":[{"id":"e1","from":"n1","to":"n2","label":"箭头核心标签(24字内)","subLabel":"补充说明(26字内)","tone":"primary|secondary|success|warn"}]}
 （注：节点 2-4 个即可，无需给坐标，引擎自动无重叠排版）
 beats[].action：{"completedEdges":["已画完的边id"],"drawEdge":"当前拍正在描边动画的边id","packetLabel":"沿线飞行的短标签(12字内)","pulseNodes":["当前高亮节点id"],"nodeBadges":{"n1":"新状态"},"annotation":"一句话点睛结论(32字内)","camera":{"x":-110~110,"y":-60~60,"scale":1~1.08}}`,
+    "formula-derive": `props 结构（注意 JSON 字符串内的 LaTeX 反斜杠必须双写转义，如 \\\\frac、\\\\sqrt、\\\\sum、\\\\text）：
+{"subtitle":"一句话推导主线","steps":[{"id":"st1","label":"推导 01 · 阶段名","latex":"纯 LaTeX 公式（不含 $ 号，如 S = Q K^{\\\\top}）","note":"一句话点明该步物理/数学意义(20字内)","tone":"primary|secondary|success|warn"}],"symbols":[{"sym":"LaTeX 符号（如 \\\\sqrt{d_k}）","name":"符号名称(10字内)","meaning":"直白作用解释(24字内)","tone":"primary|secondary|success|warn"}],"matrix":可选（适合注意力权重/DP表/转移矩阵时提供，否则填 null）{"title":"矩阵标题","rowLabels":["词1","词2","词3"],"colLabels":["词1","词2","词3"],"values":[[0.72,0.18,0.10],[0.15,0.65,0.20],[0.12,0.74,0.14]],"caption":"一句话读图提示"}}
+（注：steps 2-4 步由浅入深展开；symbols 2-4 个）
+beats[].action：{"revealSteps":1~4,"focusStep":0~3,"focusSymbol":0~3或null,"showMatrix":true|false,"focusMatrixRow":0~2或null,"intuition":"一句话直觉点睛总结(36字内)"}`,
     "code-trace": `props 结构：
 {"language":"python|javascript|c|sql","filename":"example.py","panelTitle":"实时状态监控标题","code":"6-10行精炼可运行核心代码，每行<=58字符，含简短中文注释"}
 beats[].action：{"focusLines":[起始行号,结束行号],"variables":[{"name":"变量名","value":"当前值","changed":true,"hint":"简短说明"}],"arrayState":可选{"values":[6,2,8,1],"pivotIndex":3,"pointers":[{"index":0,"label":"i","color":"#38BDF8"}],"swapped":[0,1],"sortedIndices":[],"caption":"当前步说明"},"callout":"一句话讲透为什么这么写(36字内)"}`,

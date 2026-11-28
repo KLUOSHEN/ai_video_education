@@ -4,7 +4,8 @@ export type MotionTemplateId =
   | "title-hero"
   | "flow-graph"
   | "code-trace"
-  | "compare-cards";
+  | "compare-cards"
+  | "formula-derive";
 
 export interface CameraTarget {
   /** Normalized offset from stage center in px (1920x1080 space) */
@@ -80,6 +81,18 @@ export interface BeatAction {
   animateChart?: boolean;
   /** compare-cards: highlight specific bar index */
   highlightBar?: number | null;
+  /** formula-derive: how many derivation steps revealed */
+  revealSteps?: number;
+  /** formula-derive: active derivation step index (0-based) */
+  focusStep?: number | null;
+  /** formula-derive: active symbol card index (0-based) */
+  focusSymbol?: number | null;
+  /** formula-derive: animate numeric matrix / attention heatmap */
+  showMatrix?: boolean;
+  /** formula-derive: spotlight a specific row in the matrix (0-based) */
+  focusMatrixRow?: number | null;
+  /** formula-derive: intuitive 1-line takeaway banner */
+  intuition?: string;
 }
 
 export interface MotionBeat {
@@ -162,6 +175,36 @@ export interface CompareCardsProps {
   verdict?: string;
 }
 
+export interface FormulaStep {
+  id: string;
+  label: string;
+  latex: string;
+  note?: string;
+  tone?: "primary" | "secondary" | "success" | "warn";
+}
+
+export interface FormulaSymbolItem {
+  sym: string;
+  name: string;
+  meaning: string;
+  tone?: "primary" | "secondary" | "success" | "warn";
+}
+
+export interface FormulaMatrixData {
+  title: string;
+  rowLabels: string[];
+  colLabels: string[];
+  values: number[][];
+  caption?: string;
+}
+
+export interface FormulaDeriveProps {
+  subtitle?: string;
+  steps: FormulaStep[];
+  symbols: FormulaSymbolItem[];
+  matrix?: FormulaMatrixData | null;
+}
+
 export type MotionScene =
   | {
       id: string;
@@ -197,6 +240,15 @@ export type MotionScene =
       title: string;
       transition?: "fade" | "slide" | "zoom";
       props: CompareCardsProps;
+      beats: MotionBeat[];
+    }
+  | {
+      id: string;
+      template: "formula-derive";
+      kicker: string;
+      title: string;
+      transition?: "fade" | "slide" | "zoom";
+      props: FormulaDeriveProps;
       beats: MotionBeat[];
     };
 

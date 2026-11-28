@@ -2721,6 +2721,21 @@
                 loadSlideshow(taskId, q);
             } else if (q) {
                 loadVideo(q);
+            } else {
+                fetch('/api/v1/motion/history').then(function (r) { return r.ok ? r.json() : null; }).then(function (p) {
+                    var items = p && p.data && p.data.items;
+                    var hero = document.getElementById('searchHero');
+                    if (!hero || !Array.isArray(items) || !items.length) return;
+                    var box = document.createElement('div');
+                    box.style.cssText = 'margin-top:26px;max-width:680px;width:100%;text-align:center;';
+                    box.innerHTML = '<div style="font-size:13px;font-weight:700;color:var(--text-muted);margin-bottom:10px;">📚 最近已生成的动画课程（点击直接观看）</div>'
+                        + '<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;">' + items.map(function (it) {
+                            var safeQ = String(it.query || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+                            var href = 'watch.html?task_id=' + encodeURIComponent(it.task_id) + '&q=' + encodeURIComponent(it.query || '');
+                            return '<a href="' + href + '" style="text-decoration:none;padding:7px 14px;border-radius:999px;background:#fff;border:1px solid var(--border);color:var(--text);font-size:13px;font-weight:600;box-shadow:0 2px 8px rgba(15,23,42,.05);">' + (it.voiced ? '🔊 ' : '🎞️ ') + safeQ + '</a>';
+                        }).join('') + '</div>';
+                    hero.appendChild(box);
+                }).catch(function () {});
             }
         })();
 
@@ -2863,7 +2878,7 @@
                             }
                             // 侧边栏渲染动画章节导航（点击章节直接 postMessage 精确跳帧）
                             const list = document.getElementById('sceneList');
-                            const tplLabels = { 'title-hero': '开场/总结', 'flow-graph': '动态原理图', 'code-trace': '代码追踪', 'compare-cards': '对比图表' };
+                            const tplLabels = { 'title-hero': '开场/总结', 'flow-graph': '动态原理图', 'formula-derive': '公式推导', 'code-trace': '代码追踪', 'compare-cards': '对比图表' };
                             if (list) {
                                 list.innerHTML = lesson.scenes.map(function (sc, idx) {
                                     const safeTitle = String(sc.title || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -2878,7 +2893,7 @@
                                         + '<div style="font-size:11px;color:var(--text-muted);margin-top:4px;">' + (sc.beats || []).length + ' 个讲解节拍</div>'
                                         + '</div>';
                                 }).join('')
-                                + '<div class="scene-item" id="slide-nav-' + lesson.scenes.length + '" onclick="document.getElementById('quizSection')?.scrollIntoView({behavior:'smooth'})" style="margin-bottom:8px;border-radius:10px;cursor:pointer;border:2px solid transparent;background:linear-gradient(135deg,#f5f3ff,#fdf2f8);padding:13px;text-align:center;">'
+                                + '<div class="scene-item" id="slide-nav-' + lesson.scenes.length + '" onclick="scrollToQuizSection()" style="margin-bottom:8px;border-radius:10px;cursor:pointer;border:2px solid transparent;background:linear-gradient(135deg,#f5f3ff,#fdf2f8);padding:13px;text-align:center;">'
                                 + '<div style="font-size:12px;font-weight:700;color:#7C5CF0;">📝 随堂测验</div>'
                                 + '<div style="font-size:10px;color:#a78bfa;margin-top:2px;">点击跳转做题</div></div>';
                             }
@@ -4961,6 +4976,10 @@
             }
             const btn = document.getElementById('notesToggleBtn');
             if (btn) btn.classList.toggle('active', open);
+        }
+        function scrollToQuizSection() {
+            var el = document.getElementById('quizSection');
+            if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth' });
         }
         function jumpToMotionScene(sceneIndex, beatIndex) {
             if (window._motionIframe && window._motionIframe.contentWindow) {

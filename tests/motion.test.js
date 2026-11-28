@@ -3,9 +3,30 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
+const fssync = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const vm = require("node:vm");
 const MOTION_SCHEMA = require("../motion-schema");
+const EDGE_TTS = require("../edge-tts");
+
+test("edge-tts Sec-MS-GEC v2 令牌签名格式与确定性校验", () => {
+  const token = EDGE_TTS.generateSecMsGecV2(1700000000);
+  assert.match(token, /^[0-9A-F]{16}-[0-9A-F]{64}$/);
+  // 同一 5 分钟窗口内结果恒定
+  assert.equal(token, EDGE_TTS.generateSecMsGecV2(1700000099));
+});
+
+test("线上静态 HTML 页面内联脚本无语法错误", () => {
+  for (const file of ["watch.html", "search.html", "knowledge.html"]) {
+    const html = fssync.readFileSync(path.resolve(__dirname, "..", file), "utf8");
+    const blocks = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
+    assert.ok(blocks.length > 0, `${file} 应包含内联脚本`);
+    blocks.forEach((m, idx) => {
+      assert.doesNotThrow(() => new vm.Script(m[1], { filename: `${file}#${idx}` }));
+    });
+  }
+});
 
 test("motion-schema 自动为缺省或碰撞的 flow-graph 节点防重叠排版并错开平行边", () => {
   const { scene } = MOTION_SCHEMA.validateMotionScene(
@@ -63,6 +84,47 @@ test("motion-schema 钳制 code-trace 越界行号与非法模板回退", () => 
 
   const fallback = MOTION_SCHEMA.validateMotionScene({ template: "evil-script", title: "测试" }, 0);
   assert.equal(fallback.scene.template, "title-hero");
+});
+
+test("motion-schema 校验并归一化 formula-derive 公式步骤、符号与矩阵维度", () => {
+  const { scene } = MOTION_SCHEMA.validateMotionScene(
+    {
+      template: "formula-derive",
+      title: "缩放点积注意力推导",
+      props: {
+        steps: [
+          { label: "打分", latex: "$$S = Q K^{\\top}$$" },
+          { label: "缩放", latex: "$\\tilde{S} = \\frac{Q K^{\\top}}{\\sqrt{d_k}}$" },
+        ],
+        symbols: [
+          { sym: "$\\sqrt{d_k}$", name: "缩放因子", meaning: "稳定点积方差" },
+        ],
+        matrix: {
+          title: "注意力矩阵",
+          rowLabels: ["词A", "词B"],
+          colLabels: ["词A", "词B"],
+          values: [
+            [0.81234, 0.18766],
+            [0.25, 0.75],
+          ],
+        },
+      },
+      beats: [
+        { narration: "先计算查询与键的点积相似度矩阵。", action: { revealSteps: 1, focusStep: 0, focusSymbol: 0 } },
+        { narration: "再除以根号 d_k 并观察注意力权重矩阵分布。", action: { revealSteps: 9, focusStep: 9, showMatrix: true, focusMatrixRow: 9 } },
+      ],
+    },
+    2,
+  );
+  assert.equal(scene.template, "formula-derive");
+  // 自动剥离包裹的 $ / $$ 符号
+  assert.equal(scene.props.steps[0].latex, "S = Q K^{\\top}");
+  assert.equal(scene.props.symbols[0].sym, "\\sqrt{d_k}");
+  assert.equal(scene.props.matrix.values[0][0], 0.812);
+  // 越界索引被安全钳制到有效区间
+  assert.equal(scene.beats[1].action.revealSteps, 2);
+  assert.equal(scene.beats[1].action.focusStep, 1);
+  assert.equal(scene.beats[1].action.focusMatrixRow, 1);
 });
 
 test("parseMp3DurationMs 精确解析 MPEG-1 Layer III 音频帧时长", () => {

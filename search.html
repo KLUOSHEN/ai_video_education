@@ -2635,7 +2635,7 @@
                     } else if (st === 'generating_tts') {
                         // 语音合成阶段无有意义的内容形状：切换为 role=status 的 spinner
                         const tt = sp.data.tts_total || 0, td = sp.data.tts_done || 0;
-                        showAILoading('生成教学视频', (_cwMode ? 'DeepSeek 官方 TTS 正在合成配音' : 'DeepSeek TTS 正在合成语音配音') + (tt ? '：' + td + '/' + tt + ' 句' : '') + ' (' + (sp.data.progress || 50) + '%)', { cycle: false, mode: 'spinner' });
+                        showAILoading('生成教学视频', (_cwMode ? '微软免费语音正在合成配音与词级时间戳' : 'DeepSeek TTS 正在合成语音配音') + (tt ? '：' + td + '/' + tt + ' 句' : '') + ' (' + (sp.data.progress || 50) + '%)', { cycle: false, mode: 'spinner' });
                         setGenProgress(sp.data.progress || 50);
                         setGenPages(0, 0);
                     }
@@ -2738,6 +2738,32 @@
             localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
             renderSidebarHistory();
         }
+
+        (async function syncServerMotionHistory() {
+            try {
+                const r = await fetch('/api/v1/motion/history');
+                if (!r.ok) return;
+                const d = (await r.json()).data;
+                if (!d || !Array.isArray(d.items)) return;
+                const local = getHistory();
+                let changed = false;
+                d.items.slice().reverse().forEach(function (it) {
+                    if (!it || !it.query || !it.task_id) return;
+                    const exist = local.find(function (x) { return x.task_id === it.task_id || x.query === it.query; });
+                    if (!exist) {
+                        local.unshift({ query: it.query, task_id: it.task_id, ts: Date.parse(it.createdAt) || Date.now() });
+                        changed = true;
+                    } else if (exist.task_id !== it.task_id) {
+                        exist.task_id = it.task_id;
+                        changed = true;
+                    }
+                });
+                if (changed) {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(local.slice(0, 30)));
+                    renderSidebarHistory();
+                }
+            } catch (e) {}
+        })();
 
         function clearAllHistory() {
             localStorage.removeItem(STORAGE_KEY);

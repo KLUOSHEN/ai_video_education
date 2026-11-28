@@ -10,9 +10,23 @@ import { computeTimeline, type MotionLessonData, type MotionThemeId } from "./ty
 
 const SPEEDS = [0.75, 1, 1.25, 1.5];
 const VOICES = [
-  { id: "stella", label: "海星 · 女声 (DeepSeek)" },
-  { id: "tide", label: "暗潮 · 男声 (DeepSeek)" },
+  { id: "zh-CN-XiaoxiaoNeural", label: "晓晓 · 女声 (微软免费 · 默认)" },
+  { id: "zh-CN-YunxiNeural", label: "云希 · 男声 (微软免费)" },
+  { id: "zh-CN-YunjianNeural", label: "云健 · 沉稳 (微软免费)" },
+  { id: "zh-CN-XiaoyiNeural", label: "晓伊 · 柔和 (微软免费)" },
+  { id: "stella", label: "海星 · 女声 (DeepSeek 备用)" },
+  { id: "tide", label: "暗潮 · 男声 (DeepSeek 备用)" },
+  { id: "none", label: "静音极速预览 (¥0 无语音)" },
 ];
+
+interface HistoryLessonItem {
+  task_id: string;
+  query: string;
+  category: string;
+  sceneCount: number;
+  voiced: boolean;
+  createdAt: string;
+}
 
 export const MotionStageClient: React.FC = () => {
   const searchParams = useSearchParams();
@@ -44,9 +58,26 @@ export const MotionStageClient: React.FC = () => {
   const [genStageText, setGenStageText] = useState("");
   const [genError, setGenError] = useState("");
   const [activeModel, setActiveModel] = useState("");
+  const [historyItems, setHistoryItems] = useState<HistoryLessonItem[]>([]);
 
   const playerRef = useRef<PlayerRef>(null);
   const lastBeatKeyRef = useRef<string>("");
+
+  const refreshHistory = useCallback(() => {
+    if (isEmbed) return;
+    fetch("/api/v1/motion/history")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((p) => {
+        if (p?.data?.items && Array.isArray(p.data.items)) {
+          setHistoryItems(p.data.items);
+        }
+      })
+      .catch(() => {});
+  }, [isEmbed]);
+
+  useEffect(() => {
+    refreshHistory();
+  }, [refreshHistory]);
 
   const timeline = useMemo(() => computeTimeline(lesson), [lesson]);
   const hasSyncedAudio = useMemo(
@@ -113,6 +144,7 @@ export const MotionStageClient: React.FC = () => {
             setGenerating(false);
             setGenProgress(100);
             setCurrentFrame(0);
+            refreshHistory();
             setTimeout(() => {
               playerRef.current?.seekTo(0);
             }, 60);
@@ -125,7 +157,7 @@ export const MotionStageClient: React.FC = () => {
           else if (d.status === "generating_pages")
             stage = `DeepSeek-V4.1-Flash 正在并发编排分镜 (${d.pages_done || 0}/${d.pages_total || 4} 幕)…`;
           else if (d.status === "generating_tts")
-            stage = `DeepSeek 官方 TTS 正在并发合成配音 (${d.tts_done || 0}/${d.tts_total || "?"} 拍)…`;
+            stage = `正在并发合成配音与真实词级时间戳 (${d.tts_done || 0}/${d.tts_total || "?"} 拍)…`;
           setGenStageText(stage);
           setRemoteStatus(stage);
         } catch {
@@ -457,7 +489,11 @@ export const MotionStageClient: React.FC = () => {
                       color: active ? "#FFFFFF" : "#94A3B8",
                     }}
                   >
-                    {item.id === "demo-tcp-handshake" ? "示范：TCP 握手" : "示范：快速排序"}
+                    {item.id === "demo-transformer-attention"
+                      ? "示范：自注意力公式"
+                      : item.id === "demo-tcp-handshake"
+                        ? "示范：TCP 握手"
+                        : "示范：快速排序"}
                   </button>
                 );
               })}
@@ -651,6 +687,50 @@ export const MotionStageClient: React.FC = () => {
               }}
             >
               生成失败：{genError}
+            </div>
+          )}
+
+          {historyItems.length > 0 && (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                flexWrap: "wrap",
+                paddingTop: 4,
+                borderTop: "1px solid rgba(148, 163, 184, 0.14)",
+              }}
+            >
+              <span style={{ fontSize: 12, fontWeight: 700, color: "#94A3B8" }}>
+                📚 已生成的历史视频（点击直接回看）：
+              </span>
+              {historyItems.slice(0, 10).map((item) => {
+                const isSelected = activeTaskId === item.task_id;
+                return (
+                  <button
+                    key={item.task_id}
+                    type="button"
+                    onClick={() => {
+                      setGenError("");
+                      setActiveTaskId(item.task_id);
+                    }}
+                    style={{
+                      border: `1px solid ${isSelected ? "#38BDF8" : "rgba(148, 163, 184, 0.24)"}`,
+                      background: isSelected ? "rgba(56, 189, 248, 0.18)" : "rgba(7, 11, 20, 0.65)",
+                      color: isSelected ? "#F8FAFC" : "#CBD5E1",
+                      borderRadius: 999,
+                      padding: "4px 12px",
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                    title={`${item.query} (${item.voiced ? "含配音" : "静音"})`}
+                  >
+                    {item.voiced ? "🔊 " : "🎞️ "}
+                    {item.query}
+                  </button>
+                );
+              })}
             </div>
           )}
         </form>

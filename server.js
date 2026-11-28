@@ -11,6 +11,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { URL } = require("node:url");
 const MOTION_SCHEMA = require("./motion-schema");
+const EDGE_TTS = require("./edge-tts");
 loadEnv(path.join(__dirname, ".env"));
 // 检索增强生成(RAG)模块——文档切片/向量化/检索/持久化, 见 rag.js
 const rag = require("./rag");
@@ -1012,14 +1013,23 @@ async function llmJsonWithFallback(opts) {
 // ════════════ 纯代码动画课件（format: 3）：DeepSeek-V4.1-Flash 编排 + DeepSeek 官方 TTS ════════════
 
 const DEEPSEEK_VOICES = ["stella", "tide"];
-function normalizeDeepSeekVoice(voice) {
-  const v = String(voice || "").trim();
-  if (DEEPSEEK_VOICES.includes(v)) return v;
-  if (/Yunxi|Yunjian|male/i.test(v)) return "tide";
-  const envDefault = String(process.env.DEEPSEEK_TTS_VOICE || "stella").trim();
-  return DEEPSEEK_VOICES.includes(envDefault) ? envDefault : "stella";
+function resolveTtsChoice(rawVoice) {
+  const v = String(rawVoice || process.env.DEFAULT_TTS_VOICE || "zh-CN-XiaoxiaoNeural").trim();
+  const lower = v.toLowerCase();
+  if (lower === "none" || lower === "mute" || lower === "silent") {
+    return { provider: "none", voice: "none" };
+  }
+  if (DEEPSEEK_VOICES.includes(lower)) {
+    return { provider: "deepseek", voice: lower };
+  }
+  const matchedEdge = EDGE_TTS.EDGE_VOICES.find((ev) => ev.toLowerCase() === lower);
+  if (matchedEdge) return { provider: "edge", voice: matchedEdge };
+  return { provider: "edge", voice: "zh-CN-XiaoxiaoNeural" };
 }
-
+// 兼容旧调用点名称
+function normalizeDeepSeekVoice(rawVoice) {
+  return resolveTtsChoice(rawVoice).voice;
+}
 function buildMotionPagesMirror(lesson) {
   return (lesson?.scenes || []).map((sc) => ({
     title: sc.title,
@@ -1044,6 +1054,9 @@ function motionLessonToMarkdown(lesson, query) {
     });
     if (sc.template === "code-trace" && sc.props?.code) {
       lines.push("", "```" + (sc.props.language || ""), sc.props.code, "```");
+    }
+    if (sc.template === "formula-derive" && Array.isArray(sc.props?.steps)) {
+      sc.props.steps.forEach((st) => lines.push("", `**${st.label}**：`, "$", st.latex, "$"));
     }
     lines.push("", "---", "");
   });
@@ -1170,22 +1183,56 @@ async function deepseekTtsWav(text, voice) {
   return MOTION_SCHEMA.fixAndMeasureWav(raw);
 }
 
-// 纯代码动画逐拍配音：使用 DeepSeek 官方 TTS（3 路并发 + 429/5xx 指数退避重试）
-async function createMotionCoursewareTTS(taskId, lesson, voice, onProgress) {
+// 纯代码动画逐拍配音：默认使用免费微软 Edge-TTS（含真实 WordBoundary 词级时间戳）；完整保留 DeepSeek 官方 TTS 可选
+async function createMotionCoursewareTTS(taskId, lesson, rawVoice, onProgress) {
   const jobs = [];
   (lesson.scenes || []).forEach((sc, si) => {
     (sc.beats || []).forEach((b, bi) => jobs.push({ si, bi, text: b.narration }));
   });
   if (!jobs.length) return { provider: "none", total: 0, failed: 0 };
 
+  const choice = resolveTtsChoice(rawVoice);
+  if (choice.provider === "none") {
+    const pages = buildMotionPagesMirror(lesson);
+    await store.update("coursewareTasks", taskId, { lesson, pages, voice: "none", error: null });
+    log("motion.tts.complete", { taskId, provider: "none", voice: "none", total: jobs.length, failed: 0 });
+    return { provider: "none", total: jobs.length, failed: 0 };
+  }
+
   const audioDir = path.join(STORAGE_DIR, "audio");
   await fs.mkdir(audioDir, { recursive: true });
   const batchId = Date.now().toString(36);
-  const voiceId = normalizeDeepSeekVoice(voice);
   const out = {};
   let failed = 0;
 
-  if (process.env.DEEPSEEK_API_KEY) {
+  if (choice.provider === "edge") {
+    await EDGE_TTS.calibrateClockSkew(false);
+    let cursor = 0;
+    let done = 0;
+    const concurrency = Math.min(3, jobs.length);
+    const worker = async () => {
+      while (cursor < jobs.length) {
+        const k = cursor++;
+        const job = jobs[k];
+        try {
+          const edgeRes = await EDGE_TTS.synthesizeEdgeTts(job.text, { voice: choice.voice });
+          const file = path.join("audio", `mv-${String(taskId).slice(0, 8)}-${batchId}-s${job.si}-b${job.bi}.mp3`);
+          await fs.writeFile(path.join(STORAGE_DIR, file), edgeRes.buf);
+          out[`${job.si}-${job.bi}`] = {
+            audio: publicAsset(file),
+            durationMs: edgeRes.durationMs,
+            wordTimings: edgeRes.wordTimings,
+          };
+        } catch (e) {
+          failed++;
+          log("motion.tts.beat_failed", { provider: "edge", voice: choice.voice, si: job.si, bi: job.bi, message: e.message });
+        }
+        done++;
+        try { onProgress && onProgress({ done, total: jobs.length, provider: "edge" }); } catch (e) {}
+      }
+    };
+    await Promise.all(Array.from({ length: concurrency }, worker));
+  } else if (choice.provider === "deepseek" && process.env.DEEPSEEK_API_KEY) {
     let cursor = 0;
     let done = 0;
     const concurrency = Math.min(3, jobs.length);
@@ -1197,7 +1244,7 @@ async function createMotionCoursewareTTS(taskId, lesson, voice, onProgress) {
           let wavResult = null;
           for (let attempt = 1; attempt <= 4; attempt++) {
             try {
-              wavResult = await deepseekTtsWav(job.text, voiceId);
+              wavResult = await deepseekTtsWav(job.text, choice.voice);
               break;
             } catch (err) {
               if (attempt < 4 && /429|502|503|rate|timeout/i.test(String(err.message))) {
@@ -1207,21 +1254,15 @@ async function createMotionCoursewareTTS(taskId, lesson, voice, onProgress) {
               throw err;
             }
           }
-          if (!wavResult || !wavResult.buf || wavResult.buf.length < 44) {
-            throw new Error("DeepSeek TTS 输出为空");
-          }
           const file = path.join("audio", `mv-${String(taskId).slice(0, 8)}-${batchId}-s${job.si}-b${job.bi}.wav`);
           await fs.writeFile(path.join(STORAGE_DIR, file), wavResult.buf);
-          const durationMs =
-            wavResult.durationMs ||
-            Math.round((MOTION_SCHEMA.estimateBeatFrames(job.text, lesson.fps) / (lesson.fps || 30)) * 1000);
           out[`${job.si}-${job.bi}`] = {
             audio: publicAsset(file),
-            durationMs,
+            durationMs: wavResult.durationMs,
           };
         } catch (e) {
           failed++;
-          log("motion.tts.beat_failed", { provider: "deepseek", si: job.si, bi: job.bi, message: e.message });
+          log("motion.tts.beat_failed", { provider: "deepseek", voice: choice.voice, si: job.si, bi: job.bi, message: e.message });
         }
         done++;
         try { onProgress && onProgress({ done, total: jobs.length, provider: "deepseek" }); } catch (e) {}
@@ -1237,14 +1278,15 @@ async function createMotionCoursewareTTS(taskId, lesson, voice, onProgress) {
         b.audio = item.audio;
         b.durationMs = item.durationMs;
         b.durationFrames = MOTION_SCHEMA.durationMsToFrames(item.durationMs, lesson.fps || 30, 12);
+        if (Array.isArray(item.wordTimings) && item.wordTimings.length) b.wordTimings = item.wordTimings;
       }
     });
   });
 
   const pages = buildMotionPagesMirror(lesson);
-  await store.update("coursewareTasks", taskId, { lesson, pages, voice: voiceId, error: null });
-  log("motion.tts.complete", { taskId, provider: process.env.DEEPSEEK_API_KEY ? "deepseek" : "silent", voice: voiceId, total: jobs.length, failed });
-  return { provider: process.env.DEEPSEEK_API_KEY ? "deepseek" : "silent", total: jobs.length, failed };
+  await store.update("coursewareTasks", taskId, { lesson, pages, voice: choice.voice, error: null });
+  log("motion.tts.complete", { taskId, provider: choice.provider, voice: choice.voice, total: jobs.length, failed });
+  return { provider: choice.provider, total: jobs.length, failed };
 }
 
 // ── AI 生成选择题（DeepSeek-V4.1-Flash，失败由调用方回退本地规则） ──
@@ -1947,6 +1989,24 @@ async function api(req, res, url, id) {
       }
     });
     return send(res, 202, { data: { task_id: taskId, voice, status: "generating_tts" }, requestId: id }, id);
+  }
+  // ── 历史已生成动画课程列表（供首页、播放页与 /motion-stage 随时找回）──
+  if (route === "/motion/history" && req.method === "GET") {
+    const items = [...store.data.coursewareTasks]
+      .filter((t) => (t.format || 3) === 3 && t.lesson && Array.isArray(t.lesson.scenes) && t.lesson.scenes.length > 0)
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+      .slice(0, 30)
+      .map((t) => ({
+        task_id: t.id,
+        query: t.query,
+        category: t.lesson?.category || "AI 动画",
+        sceneCount: t.lesson?.scenes?.length || 0,
+        voiced: t.lesson.scenes.some((sc) => (sc.beats || []).some((b) => Boolean(b.audio))),
+        voice: t.voice || "",
+        status: t.status,
+        createdAt: t.createdAt,
+      }));
+    return send(res, 200, { data: { items }, requestId: id }, id);
   }
   // 按知识点查最近一次生成的动画课程任务
   const videoTasksMatch = route.match(/^\/video\/tasks$/);

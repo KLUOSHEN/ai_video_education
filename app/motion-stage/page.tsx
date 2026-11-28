@@ -1,5 +1,6 @@
 import React, { Suspense } from "react";
 import type { Metadata } from "next";
+import "katex/dist/katex.min.css";
 import { MotionStageClient } from "@/components/motion/MotionStageClient";
 
 export const metadata: Metadata = {

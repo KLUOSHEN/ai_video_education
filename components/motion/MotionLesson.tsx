@@ -5,6 +5,7 @@ import { AbsoluteFill, Audio, Sequence } from "remotion";
 import { CodeTraceScene } from "./CodeTraceScene";
 import { CompareCardsScene } from "./CompareCardsScene";
 import { FlowGraphScene } from "./FlowGraphScene";
+import { FormulaDeriveScene } from "./FormulaDeriveScene";
 import {
   AmbientBackdrop,
   ChapterBar,
@@ -70,6 +71,14 @@ export const MotionLesson: React.FC<MotionLessonProps> = ({
             )}
             {sc.scene.template === "compare-cards" && (
               <CompareCardsScene
+                title={sc.scene.title}
+                props={sc.scene.props}
+                beats={sc.beats}
+                theme={theme}
+              />
+            )}
+            {sc.scene.template === "formula-derive" && (
+              <FormulaDeriveScene
                 title={sc.scene.title}
                 props={sc.scene.props}
                 beats={sc.beats}
