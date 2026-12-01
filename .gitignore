@@ -31,6 +31,8 @@ storage/poster/*
 storage/imgcache/*
 storage/pptx/*
 storage/pptx-build/*
+storage/images/*
+exports/*.mp4
 **/desktop.ini
 
 # ── 外部下载的参考项目（独立 git 仓库，不入库） ──

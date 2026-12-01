@@ -2851,9 +2851,11 @@
                         const _notesBtn = document.getElementById('notesToggleBtn');
                         if (_notesBtn) _notesBtn.style.display = '';
                         if (data.status === 'queued') descEl.textContent = '动画任务已提交，正在排队…';
+                        else if (data.status === 'searching_web') descEl.textContent = 'DeepSeek 正在联网查证权威史料与数据… (' + (data.progress || 5) + '%)';
                         else if (data.status === 'generating_outline') descEl.textContent = 'DeepSeek-V4.1-Flash 正在规划 4 幕动画大纲… (' + (data.progress || 8) + '%)';
                         else if (data.status === 'generating_pages') descEl.textContent = '纯代码动画分镜并发编排中' + (data.pages_total ? '：第 ' + (data.pages_done || 0) + '/' + data.pages_total + ' 幕' : '') + ' (' + (data.progress || 18) + '%)';
-                        else if (data.status === 'generating_tts') descEl.textContent = '正在合成逐拍配音与词级时间戳' + (data.tts_total ? '：' + (data.tts_done || 0) + '/' + data.tts_total + ' 拍' : '') + ' (' + (data.progress || 65) + '%)';
+                        else if (data.status === 'generating_images') descEl.textContent = 'Qwen-Image 3.0 正在绘制电影感场景插画' + (data.images_total ? '：' + (data.images_done || 0) + '/' + data.images_total + ' 张' : '') + ' (' + (data.progress || 62) + '%)';
+                        else if (data.status === 'generating_tts') descEl.textContent = '正在合成逐拍配音与词级时间戳' + (data.tts_total ? '：' + (data.tts_done || 0) + '/' + data.tts_total + ' 拍' : '') + ' (' + (data.progress || 78) + '%)';
                         else if (data.status === 'failed') {
                             descEl.textContent = '动画生成失败：' + (data.error?.message || '请稍后重试') + '。请返回重新生成。';
                             return false;
@@ -2878,7 +2880,7 @@
                             }
                             // 侧边栏渲染动画章节导航（点击章节直接 postMessage 精确跳帧）
                             const list = document.getElementById('sceneList');
-                            const tplLabels = { 'title-hero': '开场/总结', 'flow-graph': '动态原理图', 'formula-derive': '公式推导', 'code-trace': '代码追踪', 'compare-cards': '对比图表' };
+                            const tplLabels = { 'story-stage': '🔥 爆款故事片', 'custom-canvas': '🎨 自由导演动画', 'cinematic': '🎬 电影感知识大赏', 'anime-theater': '🎌 动漫小剧场', 'title-hero': '开场/总结', 'flow-graph': '动态原理图', 'visual-callout': '动态原理画布', 'formula-derive': '公式推导', 'code-trace': '代码追踪', 'compare-cards': '对比图表' };
                             if (list) {
                                 list.innerHTML = lesson.scenes.map(function (sc, idx) {
                                     const safeTitle = String(sc.title || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');

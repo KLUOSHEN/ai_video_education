@@ -2614,6 +2614,10 @@
                     setGenProgress(sp.data.progress || 0);
                     if (st === 'queued') {
                         sub.textContent = '任务已提交，正在排队…';
+                    } else if (st === 'searching_web') {
+                        sub.textContent = 'DeepSeek 正在实时联网查证史料与权威数据… (' + (sp.data.progress || 5) + '%)';
+                        document.getElementById('aiLoadingSkeletonText').textContent = '正在检索真实年代、人物原话与出处，避免编造…';
+                        setGenPages(0, 0);
                     } else if (st === 'generating_outline') {
                         sub.textContent = (sp.data.format === 3 ? 'DeepSeek-V4.1-Flash 正在规划动画大纲… (' : 'AI 正在规划课程大纲… (') + (sp.data.progress || 8) + '%)';
                         document.getElementById('aiLoadingSkeletonText').textContent = sp.data.format === 3 ? '正在编排 4 幕纯代码动画场景与镜头节奏…' : '正在设计页面结构与布局分配…';
@@ -2632,6 +2636,11 @@
                         sub.textContent = 'AI 正在撰写逐句讲解脚本' + (pt ? '：第 ' + pd + '/' + pt + ' 页' : '') + ' (' + (sp.data.progress || 45) + '%)';
                         document.getElementById('aiLoadingSkeletonText').textContent = '正在为每页生成讲解脚本与 spotlight 动作…';
                         setGenPages(pt, pd);
+                    } else if (st === 'generating_images') {
+                        const it = sp.data.images_total || 0, idn = sp.data.images_done || 0;
+                        sub.textContent = 'Qwen-Image 3.0 正在绘制电影感场景插画' + (it ? '：' + idn + '/' + it + ' 张' : '') + ' (' + (sp.data.progress || 60) + '%)';
+                        document.getElementById('aiLoadingSkeletonText').textContent = '正在为关键幕生成暗金电影级氛围背景图…';
+                        setGenPages(it, idn);
                     } else if (st === 'generating_tts') {
                         // 语音合成阶段无有意义的内容形状：切换为 role=status 的 spinner
                         const tt = sp.data.tts_total || 0, td = sp.data.tts_done || 0;

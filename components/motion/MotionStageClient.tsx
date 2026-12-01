@@ -5,19 +5,48 @@ import { useSearchParams } from "next/navigation";
 import { Player, type PlayerRef } from "@remotion/player";
 import { DEMO_LESSONS } from "./demoLessons";
 import { MotionLesson } from "./MotionLesson";
-import { MOTION_THEMES } from "./primitives";
-import { computeTimeline, type MotionLessonData, type MotionThemeId } from "./types";
+import { Mp4ExportButton } from "./Mp4ExportButton";
+import {
+  computeTimeline,
+  type BgmMood,
+  type K12Grade,
+  type K12Subject,
+  type MotionLessonData,
+  type MotionStyleMode,
+  type VibeStyleId,
+} from "./types";
+import { getStylesForSubject, SUBJECT_META, VIBE_STYLES } from "./vibeStyles";
 
 const SPEEDS = [0.75, 1, 1.25, 1.5];
-const VOICES = [
-  { id: "zh-CN-XiaoxiaoNeural", label: "晓晓 · 女声 (微软免费 · 默认)" },
-  { id: "zh-CN-YunxiNeural", label: "云希 · 男声 (微软免费)" },
-  { id: "zh-CN-YunjianNeural", label: "云健 · 沉稳 (微软免费)" },
-  { id: "zh-CN-XiaoyiNeural", label: "晓伊 · 柔和 (微软免费)" },
-  { id: "stella", label: "海星 · 女声 (DeepSeek 备用)" },
-  { id: "tide", label: "暗潮 · 男声 (DeepSeek 备用)" },
-  { id: "none", label: "静音极速预览 (¥0 无语音)" },
+const BGM_OPTIONS: Array<{ id: "auto" | BgmMood | "off"; label: string }> = [
+  { id: "auto", label: "随画风自动" },
+  { id: "guzheng", label: "东方古筝（语文）" },
+  { id: "chiptune", label: "8-bit 芯片乐（数学）" },
+  { id: "playful", label: "欢快木琴（英语/启蒙）" },
+  { id: "mystery", label: "悬疑钢琴" },
+  { id: "wonder", label: "宏大探索" },
+  { id: "calm", label: "沉静哲思" },
+  { id: "off", label: "关闭 BGM" },
 ];
+const VOICES = [
+  { id: "zh-CN-XiaoxiaoNeural", label: "晓晓 · 亲切女声（微软免费 ¥0）" },
+  { id: "zh-CN-YunxiNeural", label: "云希 · 活力少年（微软免费 ¥0）" },
+  { id: "zh-CN-YunjianNeural", label: "云健 · 故事男声（微软免费 ¥0）" },
+  { id: "zh-CN-XiaoyiNeural", label: "晓伊 · 柔和女声（微软免费 ¥0）" },
+  { id: "none", label: "无旁白 · 纯 BGM + 音效（语文不可选）" },
+  { id: "stella", label: "海星 · 女声（DeepSeek 付费备用）" },
+  { id: "tide", label: "暗潮 · 男声（DeepSeek 付费备用）" },
+];
+
+interface TokenUsageInfo {
+  calls: number;
+  cacheHitTokens: number;
+  cacheMissTokens: number;
+  outputTokens: number;
+  hitRatePct: number;
+  pricingPeriod?: string;
+  estimatedCostYuan: number;
+}
 
 interface HistoryLessonItem {
   task_id: string;
@@ -27,6 +56,13 @@ interface HistoryLessonItem {
   voiced: boolean;
   createdAt: string;
 }
+
+const FEATURED_DEMO_IDS = [
+  "demo-story-shangyang",
+  "demo-math-chicken-rabbit",
+  "demo-english-phonics",
+  "demo-cinematic-luck",
+];
 
 export const MotionStageClient: React.FC = () => {
   const searchParams = useSearchParams();
@@ -45,23 +81,46 @@ export const MotionStageClient: React.FC = () => {
   const [playbackRate, setPlaybackRate] = useState(1);
   const [currentFrame, setCurrentFrame] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+
+  // Clean K12 Subject-First Generation Controls
+  const [grade, setGrade] = useState<K12Grade>("primary");
+  const [subject, setSubject] = useState<K12Subject>("chinese");
+  const [selectedStyle, setSelectedStyle] = useState<"auto" | VibeStyleId>("auto");
+  const [genQuery, setGenQuery] = useState("");
+
+  // Advanced Settings Drawer (kept tidy & out of the way!)
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [timelineOpen, setTimelineOpen] = useState(false);
   const [jsonOpen, setJsonOpen] = useState(false);
   const [jsonDraft, setJsonDraft] = useState(() => JSON.stringify(initialLesson, null, 2));
   const [jsonError, setJsonError] = useState("");
-  const [remoteStatus, setRemoteStatus] = useState<string>("");
 
-  // Live DeepSeek-V4.1-Flash generation controls
-  const [genQuery, setGenQuery] = useState("");
-  const [genVoice, setGenVoice] = useState(VOICES[0].id);
+  const [genStyleMode, setGenStyleMode] = useState<MotionStyleMode>("story");
+  const [genVoice, setGenVoice] = useState<string>(SUBJECT_META.chinese.defaultVoice);
+  const [genWebSearch, setGenWebSearch] = useState(true);
+  const [genImages, setGenImages] = useState(false);
+  const [bgmChoice, setBgmChoice] = useState<"auto" | BgmMood | "off">("auto");
+  const [customBgmUrl, setCustomBgmUrl] = useState<string | null>(null);
+  const [customBgmName, setCustomBgmName] = useState<string>("");
+  const [previewStyleOverride, setPreviewStyleOverride] = useState<"auto" | VibeStyleId>("auto");
+
+  // Generation runtime status
   const [generating, setGenerating] = useState(false);
   const [genProgress, setGenProgress] = useState(0);
   const [genStageText, setGenStageText] = useState("");
   const [genError, setGenError] = useState("");
+  const [remoteStatus, setRemoteStatus] = useState("");
   const [activeModel, setActiveModel] = useState("");
+  const [tokenUsage, setTokenUsage] = useState<TokenUsageInfo | null>(null);
   const [historyItems, setHistoryItems] = useState<HistoryLessonItem[]>([]);
+  const [staleServerWarn, setStaleServerWarn] = useState(false);
 
   const playerRef = useRef<PlayerRef>(null);
+  const bgmFileRef = useRef<HTMLInputElement | null>(null);
   const lastBeatKeyRef = useRef<string>("");
+
+  const subjectMeta = SUBJECT_META[subject];
+  const subjectStyles = useMemo(() => getStylesForSubject(subject), [subject]);
 
   const refreshHistory = useCallback(() => {
     if (isEmbed) return;
@@ -77,7 +136,25 @@ export const MotionStageClient: React.FC = () => {
 
   useEffect(() => {
     refreshHistory();
-  }, [refreshHistory]);
+    if (!isEmbed) {
+      fetch("/api/v1/health", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((h) => {
+          if (h && h.engineVersion !== "vibe-5.0") setStaleServerWarn(true);
+        })
+        .catch(() => {});
+    }
+  }, [isEmbed, refreshHistory]);
+
+  const handleSelectSubject = useCallback((nextSub: K12Subject) => {
+    setSubject(nextSub);
+    setSelectedStyle("auto");
+    const meta = SUBJECT_META[nextSub];
+    setGenVoice(meta.defaultVoice);
+    if (meta.requireVoiceAndSubtitles) {
+      setShowSubtitles(true);
+    }
+  }, []);
 
   const timeline = useMemo(() => computeTimeline(lesson), [lesson]);
   const hasSyncedAudio = useMemo(
@@ -87,14 +164,12 @@ export const MotionStageClient: React.FC = () => {
 
   const activeBeat = useMemo(() => {
     for (let i = 0; i < timeline.flatBeats.length; i++) {
-      if (currentFrame < timeline.flatBeats[i].globalEnd) {
-        return timeline.flatBeats[i];
-      }
+      if (currentFrame < timeline.flatBeats[i].globalEnd) return timeline.flatBeats[i];
     }
     return timeline.flatBeats[timeline.flatBeats.length - 1] || null;
   }, [currentFrame, timeline.flatBeats]);
 
-  // Poll and load remote format:3 lesson whenever activeTaskId is set
+  // Poll remote format:3 task
   useEffect(() => {
     if (!activeTaskId) return;
     let cancelled = false;
@@ -114,22 +189,22 @@ export const MotionStageClient: React.FC = () => {
             continue;
           }
           if (!r.ok) {
-            setRemoteStatus(payload?.error?.message || "未找到远端动画任务，已保留当前演示");
+            setRemoteStatus(payload?.error?.message || "未找到远端动画任务");
             setGenerating(false);
             return;
           }
           const d = payload?.data;
           if (!d || d.format !== 3) {
-            setRemoteStatus("该任务非 format:3 纯代码动画，已展示示范课件");
+            setRemoteStatus("该任务非纯代码动画");
             setGenerating(false);
             return;
           }
           setGenProgress(d.progress || 0);
           if (d.model) setActiveModel(d.model);
+          if (d.token_usage) setTokenUsage(d.token_usage);
 
           if (d.status === "failed") {
-            const msg = d.error?.message || "动画生成失败";
-            setGenError(msg);
+            setGenError(d.error?.message || "动画生成失败");
             setRemoteStatus("");
             setGenerating(false);
             return;
@@ -138,6 +213,10 @@ export const MotionStageClient: React.FC = () => {
           if (d.status === "slides_ready" && d.lesson && Array.isArray(d.lesson.scenes)) {
             setLesson(d.lesson);
             setJsonDraft(JSON.stringify(d.lesson, null, 2));
+            if (d.lesson.subject && d.lesson.subject in SUBJECT_META) {
+              setSubject(d.lesson.subject);
+            }
+            setPreviewStyleOverride("auto");
             setRemoteStatus("");
             setGenStageText("");
             setGenError("");
@@ -145,19 +224,19 @@ export const MotionStageClient: React.FC = () => {
             setGenProgress(100);
             setCurrentFrame(0);
             refreshHistory();
-            setTimeout(() => {
-              playerRef.current?.seekTo(0);
-            }, 60);
+            setTimeout(() => playerRef.current?.seekTo(0), 60);
             return;
           }
 
-          // Live stage feedback
           let stage = "任务排队中…";
-          if (d.status === "generating_outline") stage = "DeepSeek-V4.1-Flash 正在规划 4 幕动画大纲…";
+          if (d.status === "searching_web") stage = "1/4 DeepSeek 正在联网查证史料与知识要点…";
+          else if (d.status === "generating_outline") stage = "2/4 正在规划 5 幕少儿分镜大纲与画风…";
           else if (d.status === "generating_pages")
-            stage = `DeepSeek-V4.1-Flash 正在并发编排分镜 (${d.pages_done || 0}/${d.pages_total || 4} 幕)…`;
+            stage = `3/4 正在编排动画分镜 (${d.pages_done || 0}/${d.pages_total || 5} 幕，已开启前缀缓存省钱)…`;
+          else if (d.status === "generating_images")
+            stage = `正在绘制风格艺术配图 (${d.images_done || 0}/${d.images_total || 2})…`;
           else if (d.status === "generating_tts")
-            stage = `正在并发合成配音与真实词级时间戳 (${d.tts_done || 0}/${d.tts_total || "?"} 拍)…`;
+            stage = `4/4 微软免费人声配音与字幕对齐中 (${d.tts_done || 0}/${d.tts_total || "?"} 拍)…`;
           setGenStageText(stage);
           setRemoteStatus(stage);
         } catch {
@@ -175,7 +254,7 @@ export const MotionStageClient: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [activeTaskId]);
+  }, [activeTaskId, refreshHistory]);
 
   const handleGenerateLive = useCallback(
     async (e?: React.FormEvent) => {
@@ -185,15 +264,25 @@ export const MotionStageClient: React.FC = () => {
       setGenerating(true);
       setGenError("");
       setGenProgress(5);
-      setGenStageText("正在提交给 DeepSeek-V4.1-Flash…");
+      setGenStageText("正在提交给 DeepSeek 动画工坊…");
+
+      const finalVoice =
+        subject === "chinese" && genVoice === "none" ? SUBJECT_META.chinese.defaultVoice : genVoice;
+      if (subject === "chinese") setShowSubtitles(true);
+
       try {
         const res = await fetch("/api/v1/motion/generate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             query: q,
-            style: lesson.theme,
-            voice: genVoice,
+            subject,
+            grade,
+            styleMode: genStyleMode,
+            vibeStyle: selectedStyle,
+            enableWebSearch: genWebSearch,
+            enableImages: genImages,
+            voice: finalVoice,
             source: "motion-stage",
           }),
         });
@@ -201,6 +290,7 @@ export const MotionStageClient: React.FC = () => {
         if (!res.ok) throw new Error(payload?.error?.message || `HTTP ${res.status}`);
         const newTaskId = payload?.data?.task_id;
         if (!newTaskId) throw new Error("接口未返回 task_id");
+        setPreviewStyleOverride("auto");
         setActiveTaskId(newTaskId);
       } catch (err) {
         setGenerating(false);
@@ -208,119 +298,108 @@ export const MotionStageClient: React.FC = () => {
         setGenError(err instanceof Error ? err.message : "提交生成失败");
       }
     },
-    [genQuery, genVoice, generating, lesson.theme],
+    [genImages, genQuery, genStyleMode, genVoice, genWebSearch, generating, grade, selectedStyle, subject],
   );
 
-  // Attach Player frame/play/pause/ended listeners
+  // Player listeners + watch.html iframe postMessage bridge
   useEffect(() => {
     const player = playerRef.current;
     if (!player) return;
-
     const onFrame = (e: { detail: { frame: number } }) => {
-      setCurrentFrame(e.detail.frame);
-    };
-    const onPlay = () => {
-      setIsPlaying(true);
-      if (isEmbed && window.parent !== window) {
-        window.parent.postMessage({ type: "motion_play_state", playing: true }, "*");
+      const f = e.detail.frame;
+      setCurrentFrame(f);
+      if (isEmbed && window.parent && window.parent !== window) {
+        const beat =
+          timeline.flatBeats.find((b) => f >= b.globalStart && f < b.globalEnd) ||
+          timeline.flatBeats[timeline.flatBeats.length - 1];
+        if (beat) {
+          const key = `${beat.sceneIndex}-${beat.beatIndex}`;
+          if (key !== lastBeatKeyRef.current) {
+            lastBeatKeyRef.current = key;
+            window.parent.postMessage(
+              { type: "motion_progress", sceneIndex: beat.sceneIndex, beatIndex: beat.beatIndex, frame: f, totalFrames: timeline.totalFrames },
+              window.location.origin,
+            );
+          }
+        }
       }
     };
-    const onPause = () => {
-      setIsPlaying(false);
-      if (isEmbed && window.parent !== window) {
-        window.parent.postMessage({ type: "motion_play_state", playing: false }, "*");
-      }
-    };
+    const onPlay = () => setIsPlaying(true);
+    const onPause = () => setIsPlaying(false);
     const onEnded = () => {
       setIsPlaying(false);
-      if (isEmbed && window.parent !== window) {
-        window.parent.postMessage({ type: "motion_ended", taskId: activeTaskId }, "*");
+      if (isEmbed && window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: "motion_ended" }, window.location.origin);
       }
     };
-
     player.addEventListener("frameupdate", onFrame);
     player.addEventListener("play", onPlay);
     player.addEventListener("pause", onPause);
     player.addEventListener("ended", onEnded);
-
     return () => {
       player.removeEventListener("frameupdate", onFrame);
       player.removeEventListener("play", onPlay);
       player.removeEventListener("pause", onPause);
       player.removeEventListener("ended", onEnded);
     };
-  }, [isEmbed, activeTaskId]);
+  }, [isEmbed, timeline.flatBeats, timeline.totalFrames]);
 
-  // Emit beat_change to parent host (watch.html notes & progress sync)
-  useEffect(() => {
-    if (!activeBeat) return;
-    const key = `${activeBeat.sceneIndex}:${activeBeat.beatIndex}`;
-    if (key === lastBeatKeyRef.current) return;
-    lastBeatKeyRef.current = key;
-    if (isEmbed && window.parent !== window) {
-      window.parent.postMessage(
-        {
-          type: "motion_beat_change",
-          sceneIndex: activeBeat.sceneIndex,
-          beatIndex: activeBeat.beatIndex,
-          frame: currentFrame,
-        },
-        "*",
-      );
-    }
-  }, [activeBeat, currentFrame, isEmbed]);
-
-  // Receive inbound commands from watch.html parent via postMessage
   useEffect(() => {
     if (!isEmbed) return;
     const onMsg = (ev: MessageEvent) => {
+      if (ev.origin !== window.location.origin) return;
       const msg = ev.data;
       if (!msg || typeof msg !== "object") return;
       const player = playerRef.current;
       if (msg.type === "motion_play") player?.play();
       else if (msg.type === "motion_pause") player?.pause();
-      else if (msg.type === "motion_seek_beat") {
-        const target = timeline.flatBeats.find(
-          (b) => b.sceneIndex === msg.sceneIndex && b.beatIndex === (msg.beatIndex ?? 0),
-        );
+      else if (msg.type === "motion_seek_scene") {
+        const target =
+          timeline.flatBeats.find((b) => b.sceneIndex === Number(msg.sceneIndex) && b.beatIndex === Number(msg.beatIndex || 0)) ||
+          timeline.flatBeats.find((b) => b.sceneIndex === Number(msg.sceneIndex));
         if (target) {
           player?.seekTo(target.globalStart);
           if (msg.autoplay) player?.play();
         }
-      } else if (msg.type === "motion_load_lesson" && msg.lesson?.scenes) {
-        setLesson(msg.lesson);
       }
     };
     window.addEventListener("message", onMsg);
-    if (window.parent !== window) {
-      window.parent.postMessage({ type: "motion_ready" }, "*");
-    }
     return () => window.removeEventListener("message", onMsg);
   }, [isEmbed, timeline.flatBeats]);
 
-  const handleSelectPreset = useCallback(
-    (next: MotionLessonData) => {
-      const withCurrentTheme: MotionLessonData = { ...next, theme: lesson.theme };
-      setActiveTaskId("");
-      setActiveModel("");
-      setRemoteStatus("");
-      setGenError("");
-      setLesson(withCurrentTheme);
-      setJsonDraft(JSON.stringify(withCurrentTheme, null, 2));
-      setJsonError("");
-      setCurrentFrame(0);
-      playerRef.current?.seekTo(0);
-      playerRef.current?.play();
-    },
-    [lesson.theme],
-  );
+  const handleSelectPreset = useCallback((next: MotionLessonData) => {
+    setActiveTaskId("");
+    setRemoteStatus("");
+    setGenError("");
+    setGenerating(false);
+    setTokenUsage(null);
+    setLesson(next);
+    setJsonDraft(JSON.stringify(next, null, 2));
+    if (next.subject && next.subject in SUBJECT_META) setSubject(next.subject);
+    if (next.grade) setGrade(next.grade);
+    setPreviewStyleOverride("auto");
+    setCurrentFrame(0);
+    playerRef.current?.seekTo(0);
+  }, []);
 
-  const handleThemeChange = useCallback((theme: MotionThemeId) => {
-    setLesson((prev) => {
-      const updated = { ...prev, theme };
-      setJsonDraft(JSON.stringify(updated, null, 2));
-      return updated;
+  const handleCustomBgmFile = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCustomBgmUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return URL.createObjectURL(file);
     });
+    setCustomBgmName(file.name.slice(0, 20));
+    if (bgmChoice === "off") setBgmChoice("auto");
+    e.target.value = "";
+  }, [bgmChoice]);
+
+  const handleClearCustomBgm = useCallback(() => {
+    setCustomBgmUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setCustomBgmName("");
   }, []);
 
   const handleApplyJson = useCallback(() => {
@@ -338,28 +417,18 @@ export const MotionStageClient: React.FC = () => {
     }
   }, [jsonDraft]);
 
-  const seekToFrame = useCallback((frame: number) => {
-    playerRef.current?.seekTo(frame);
-    setCurrentFrame(frame);
-  }, []);
+  const bgmOverride = bgmChoice === "auto" ? null : bgmChoice;
+  const vibeStyleOverride = previewStyleOverride === "auto" ? null : previewStyleOverride;
+  const effectiveSubtitles = lesson.subject === "chinese" ? true : showSubtitles;
+  const inputProps = useMemo(
+    () => ({ lesson, showSubtitles: effectiveSubtitles, bgmOverride, vibeStyleOverride, customBgmUrl }),
+    [bgmOverride, customBgmUrl, effectiveSubtitles, lesson, vibeStyleOverride],
+  );
 
-  const inputProps = useMemo(() => ({ lesson, showSubtitles }), [lesson, showSubtitles]);
-
-  // Full-bleed embed mode for watch.html iframe integration
+  // Full-bleed embed mode for watch.html
   if (isEmbed) {
     return (
-      <div
-        style={{
-          width: "100vw",
-          height: "100vh",
-          background: "#000",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          overflow: "hidden",
-          position: "relative",
-        }}
-      >
+      <div style={{ width: "100vw", height: "100vh", background: "#000", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
         <Player
           ref={playerRef}
           component={MotionLesson}
@@ -379,255 +448,297 @@ export const MotionStageClient: React.FC = () => {
     );
   }
 
+  const featuredDemos = FEATURED_DEMO_IDS.map((id) => DEMO_LESSONS.find((l) => l.id === id)).filter(Boolean) as MotionLessonData[];
+  const activeLessonStyle = vibeStyleOverride || lesson.vibeStyle || "gufeng";
+  const activeStyleSpec = VIBE_STYLES[activeLessonStyle] || VIBE_STYLES.gufeng;
+
   return (
     <div
       style={{
         minHeight: "100vh",
-        background: "radial-gradient(circle at 20% 0%, #101B36 0%, #070B14 55%, #050810 100%)",
+        background: "radial-gradient(circle at 20% 0%, #111A33 0%, #090D18 55%, #060911 100%)",
         color: "#F8FAFC",
         fontFamily: "var(--font-tight)",
-        padding: "20px 28px 40px",
+        padding: "18px 24px 44px",
       }}
     >
-      <div style={{ maxWidth: 1460, margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
-        {/* Top Studio Toolbar */}
+      <div style={{ maxWidth: 1240, margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
+        {/* ════════ Zone 1: 极简单行顶栏 ════════ */}
         <header
           style={{
             display: "flex",
-            flexWrap: "wrap",
             alignItems: "center",
             justifyContent: "space-between",
-            gap: 14,
-            padding: "14px 20px",
-            borderRadius: 18,
+            gap: 12,
+            flexWrap: "wrap",
+            padding: "12px 18px",
+            borderRadius: 16,
             background: "rgba(15, 23, 42, 0.78)",
-            border: "1px solid rgba(148, 163, 184, 0.2)",
+            border: "1px solid rgba(148, 163, 184, 0.16)",
             backdropFilter: "blur(12px)",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <a
               href="/search.html"
               style={{
-                padding: "6px 12px",
-                borderRadius: 10,
-                background: "rgba(148, 163, 184, 0.12)",
-                color: "#CBD5E1",
                 textDecoration: "none",
+                color: "#CBD5E1",
                 fontSize: 13,
-                fontWeight: 600,
+                fontWeight: 700,
+                padding: "6px 11px",
+                borderRadius: 9,
+                border: "1px solid rgba(148, 163, 184, 0.22)",
               }}
             >
-              ← 返回栈知映
+              ← 返回
             </a>
-            <div>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                <span style={{ fontSize: 17, fontWeight: 800, color: "#F8FAFC" }}>
-                  栈知映 · 纯代码动画课堂（Remotion）
-                </span>
-                <span
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    padding: "2px 9px",
-                    borderRadius: 999,
-                    background: "rgba(56, 189, 248, 0.16)",
-                    border: "1px solid rgba(56, 189, 248, 0.4)",
-                    color: "#38BDF8",
-                  }}
-                >
-                  {activeModel ? `DeepSeek (${activeModel})` : "DeepSeek-V4.1-Flash 就绪"}
-                </span>
-                {hasSyncedAudio && (
-                  <span
-                    style={{
-                      fontSize: 11,
-                      fontWeight: 700,
-                      padding: "2px 9px",
-                      borderRadius: 999,
-                      background: "rgba(52, 211, 153, 0.16)",
-                      border: "1px solid rgba(52, 211, 153, 0.45)",
-                      color: "#34D399",
-                    }}
-                  >
-                    🔊 已同步逐拍配音与词级字幕
-                  </span>
-                )}
-              </div>
-              <div style={{ fontSize: 12, color: "#94A3B8", marginTop: 2 }}>
-                输入任意知识点即可调用 DeepSeek-V4.1-Flash-1017 编排 4 幕纯代码动画并自动配音；也可切换内置示范课程
-              </div>
-            </div>
+            <span style={{ fontSize: 17, fontWeight: 800, letterSpacing: 0.4 }}>栈知映 · 少儿语数英动画工坊</span>
+            {tokenUsage && (
+              <span
+                title={`缓存命中 ${tokenUsage.cacheHitTokens} / 未命中 ${tokenUsage.cacheMissTokens} / 输出 ${tokenUsage.outputTokens} tokens`}
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  padding: "3px 9px",
+                  borderRadius: 999,
+                  background: "rgba(251, 191, 36, 0.14)",
+                  border: "1px solid rgba(251, 191, 36, 0.38)",
+                  color: "#FDE68A",
+                }}
+              >
+                ⚡ 缓存 {tokenUsage.hitRatePct}% · 约 ¥{tokenUsage.estimatedCostYuan.toFixed(3)}
+              </span>
+            )}
+            {activeModel && (
+              <span style={{ fontSize: 11, color: "#94A3B8" }}>{activeModel}</span>
+            )}
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            {/* Demo Preset Switcher */}
-            <div
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <Mp4ExportButton
+              lesson={lesson}
+              totalFrames={timeline.totalFrames}
+              showSubtitles={effectiveSubtitles}
+              bgmOverride={bgmOverride}
+              vibeStyleOverride={vibeStyleOverride}
+              customBgmUrl={customBgmUrl}
+            />
+            <button
+              type="button"
+              onClick={() => setAdvancedOpen((v) => !v)}
               style={{
-                display: "flex",
-                padding: 3,
-                borderRadius: 12,
-                background: "rgba(2, 6, 23, 0.65)",
-                border: "1px solid rgba(148, 163, 184, 0.16)",
+                border: `1px solid ${advancedOpen ? "rgba(56, 189, 248, 0.55)" : "rgba(148, 163, 184, 0.25)"}`,
+                background: advancedOpen ? "rgba(56, 189, 248, 0.15)" : "rgba(15, 23, 42, 0.85)",
+                color: advancedOpen ? "#7DD3FC" : "#CBD5E1",
+                borderRadius: 10,
+                padding: "7px 12px",
+                fontSize: 13,
+                fontWeight: 700,
+                cursor: "pointer",
               }}
             >
-              {DEMO_LESSONS.map((item) => {
-                const active = !activeTaskId && lesson.id === item.id;
+              ⚙️ 高级设置
+            </button>
+          </div>
+        </header>
+
+        {staleServerWarn && (
+          <div
+            style={{
+              padding: "10px 14px",
+              borderRadius: 12,
+              background: "rgba(245, 158, 11, 0.16)",
+              border: "1px solid rgba(251, 191, 36, 0.55)",
+              color: "#FDE68A",
+              fontSize: 13,
+              fontWeight: 700,
+            }}
+          >
+            ⚠️ 检测到后端仍运行旧版本进程，请在终端按 Ctrl+C 停止旧服务后重新运行 npm start，再刷新页面！
+          </div>
+        )}
+
+        {/* ════════ Zone 2: 简洁 3 步少儿分科创作卡 ════════ */}
+        <form
+          onSubmit={handleGenerateLive}
+          style={{
+            borderRadius: 18,
+            padding: "16px 18px",
+            background: "rgba(15, 23, 42, 0.72)",
+            border: "1px solid rgba(148, 163, 184, 0.18)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 14,
+          }}
+        >
+          {/* Row 1: 学段 + 语数英大科 Tab */}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {(["chinese", "math", "english"] as K12Subject[]).map((subId) => {
+                const m = SUBJECT_META[subId];
+                const active = subject === subId;
                 return (
                   <button
-                    key={item.id}
+                    key={subId}
                     type="button"
-                    onClick={() => handleSelectPreset(item)}
+                    disabled={generating}
+                    onClick={() => handleSelectSubject(subId)}
                     style={{
-                      border: "none",
-                      cursor: "pointer",
-                      padding: "6px 13px",
-                      borderRadius: 9,
-                      fontSize: 13,
-                      fontWeight: 700,
-                      background: active ? "linear-gradient(90deg, #0284C7, #4F46E5)" : "transparent",
+                      border: `1.5px solid ${active ? "rgba(56, 189, 248, 0.7)" : "rgba(148, 163, 184, 0.2)"}`,
+                      background: active ? "linear-gradient(135deg, rgba(14,165,233,0.22), rgba(99,102,241,0.22))" : "rgba(7, 11, 20, 0.55)",
                       color: active ? "#FFFFFF" : "#94A3B8",
+                      borderRadius: 12,
+                      padding: "8px 16px",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
                     }}
                   >
-                    {item.id === "demo-transformer-attention"
-                      ? "示范：自注意力公式"
-                      : item.id === "demo-tcp-handshake"
-                        ? "示范：TCP 握手"
-                        : "示范：快速排序"}
+                    <span style={{ fontSize: 16 }}>{m.icon}</span>
+                    <div style={{ textAlign: "left" }}>
+                      <div style={{ fontSize: 14, fontWeight: 800 }}>{m.name}</div>
+                      <div style={{ fontSize: 11, opacity: 0.78 }}>{m.subtitle}</div>
+                    </div>
                   </button>
                 );
               })}
             </div>
 
-            <select
-              value={lesson.theme}
-              onChange={(e) => handleThemeChange(e.target.value as MotionThemeId)}
-              style={{
-                background: "rgba(15, 23, 42, 0.9)",
-                color: "#E2E8F0",
-                border: "1px solid rgba(148, 163, 184, 0.25)",
-                borderRadius: 10,
-                padding: "7px 12px",
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              {(Object.keys(MOTION_THEMES) as MotionThemeId[]).map((tid) => (
-                <option key={tid} value={tid}>
-                  主题：{MOTION_THEMES[tid].name}
-                </option>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, background: "rgba(7, 11, 20, 0.65)", padding: 4, borderRadius: 11, border: "1px solid rgba(148, 163, 184, 0.18)" }}>
+              {([
+                { id: "kindergarten", label: "🧸 幼儿园 (3-6岁)" },
+                { id: "primary", label: "🎒 小学 (6-12岁)" },
+              ] as const).map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  disabled={generating}
+                  onClick={() => setGrade(g.id)}
+                  style={{
+                    border: "none",
+                    borderRadius: 8,
+                    padding: "6px 12px",
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    background: grade === g.id ? "rgba(56, 189, 248, 0.25)" : "transparent",
+                    color: grade === g.id ? "#E0F2FE" : "#94A3B8",
+                  }}
+                >
+                  {g.label}
+                </button>
               ))}
-            </select>
-
-            <select
-              value={playbackRate}
-              onChange={(e) => setPlaybackRate(Number(e.target.value))}
-              style={{
-                background: "rgba(15, 23, 42, 0.9)",
-                color: "#E2E8F0",
-                border: "1px solid rgba(148, 163, 184, 0.25)",
-                borderRadius: 10,
-                padding: "7px 10px",
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              {SPEEDS.map((sp) => (
-                <option key={sp} value={sp}>
-                  倍速 {sp}x
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              onClick={() => setShowSubtitles((v) => !v)}
-              style={{
-                border: `1px solid ${showSubtitles ? "rgba(56, 189, 248, 0.5)" : "rgba(148, 163, 184, 0.25)"}`,
-                background: showSubtitles ? "rgba(56, 189, 248, 0.14)" : "transparent",
-                color: showSubtitles ? "#38BDF8" : "#94A3B8",
-                borderRadius: 10,
-                padding: "7px 12px",
-                fontSize: 13,
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
-            >
-              {showSubtitles ? "词级字幕：开" : "词级字幕：关"}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setJsonOpen((v) => !v)}
-              style={{
-                border: `1px solid ${jsonOpen ? "rgba(129, 140, 248, 0.6)" : "rgba(148, 163, 184, 0.25)"}`,
-                background: jsonOpen ? "rgba(129, 140, 248, 0.18)" : "rgba(255, 255, 255, 0.04)",
-                color: jsonOpen ? "#C7D2FE" : "#E2E8F0",
-                borderRadius: 10,
-                padding: "7px 13px",
-                fontSize: 13,
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
-            >
-              {jsonOpen ? "收起分镜 JSON" : "查看 / 编辑分镜 JSON"}
-            </button>
+            </div>
           </div>
-        </header>
 
-        {/* Live DeepSeek-V4.1-Flash Generation Bar */}
-        <form
-          onSubmit={handleGenerateLive}
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 10,
-            padding: "14px 18px",
-            borderRadius: 16,
-            background: "rgba(15, 23, 42, 0.72)",
-            border: "1px solid rgba(56, 189, 248, 0.28)",
-          }}
-        >
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          {/* Row 2: 该科目专属 5 套风格可视化色卡（点击既选中生成风格，又实时预览换肤！） */}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 12, color: "#94A3B8", fontWeight: 700, marginRight: 2 }}>
+              {subjectMeta.familyName}：
+            </span>
+            <button
+              type="button"
+              disabled={generating}
+              onClick={() => {
+                setSelectedStyle("auto");
+                setPreviewStyleOverride("auto");
+              }}
+              style={{
+                border: `1.5px solid ${selectedStyle === "auto" ? "#FBBF24" : "rgba(148, 163, 184, 0.2)"}`,
+                background: selectedStyle === "auto" ? "rgba(251, 191, 36, 0.16)" : "rgba(7, 11, 20, 0.55)",
+                color: selectedStyle === "auto" ? "#FDE68A" : "#CBD5E1",
+                borderRadius: 10,
+                padding: "6px 12px",
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
+            >
+              ✨ AI 自动搭配
+            </button>
+            {subjectStyles.map((st) => {
+              const active = selectedStyle === st.id;
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  disabled={generating}
+                  onClick={() => {
+                    setSelectedStyle(st.id);
+                    setPreviewStyleOverride(st.id);
+                  }}
+                  title={st.tagline}
+                  style={{
+                    border: `1.5px solid ${active ? "#38BDF8" : "rgba(148, 163, 184, 0.2)"}`,
+                    background: active ? "rgba(56, 189, 248, 0.16)" : "rgba(7, 11, 20, 0.55)",
+                    color: active ? "#FFFFFF" : "#CBD5E1",
+                    borderRadius: 10,
+                    padding: "5px 11px",
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 7,
+                  }}
+                >
+                  <span style={{ display: "inline-flex", gap: 2 }}>
+                    {st.swatch.map((c, idx) => (
+                      <span
+                        key={idx}
+                        style={{
+                          width: 9,
+                          height: 9,
+                          borderRadius: 99,
+                          background: c,
+                          border: "1px solid rgba(255,255,255,0.25)",
+                        }}
+                      />
+                    ))}
+                  </span>
+                  <span>{st.name}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Row 3: 干净的提问输入栏 + 主生成按钮 */}
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             <input
               type="text"
               value={genQuery}
               onChange={(e) => setGenQuery(e.target.value)}
               disabled={generating}
-              placeholder="输入任意知识点实时生成纯代码动画（例如：Redis 持久化 RDB 与 AOF、B+ 树索引、HTTPS TLS 握手、动态规划背包问题）"
+              placeholder={subjectMeta.placeholders[grade]}
               style={{
                 flex: "1 1 420px",
-                padding: "10px 14px",
+                padding: "11px 15px",
                 borderRadius: 12,
                 background: "rgba(7, 11, 20, 0.85)",
-                border: "1px solid rgba(148, 163, 184, 0.25)",
+                border: "1px solid rgba(148, 163, 184, 0.26)",
                 color: "#F8FAFC",
                 fontSize: 14,
                 outline: "none",
               }}
             />
-            <select
-              value={genVoice}
-              onChange={(e) => setGenVoice(e.target.value)}
-              disabled={generating}
-              style={{
-                background: "rgba(7, 11, 20, 0.85)",
-                color: "#E2E8F0",
-                border: "1px solid rgba(148, 163, 184, 0.25)",
-                borderRadius: 12,
-                padding: "10px 12px",
-                fontSize: 13,
-                fontWeight: 600,
-              }}
-            >
-              {VOICES.map((v) => (
-                <option key={v.id} value={v.id}>
-                  配音：{v.label}
-                </option>
-              ))}
-            </select>
+            {subject === "chinese" && (
+              <span
+                style={{
+                  fontSize: 12,
+                  fontWeight: 700,
+                  padding: "8px 11px",
+                  borderRadius: 10,
+                  background: "rgba(52, 211, 153, 0.14)",
+                  border: "1px solid rgba(52, 211, 153, 0.35)",
+                  color: "#6EE7B7",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                🔊 语文必配人声 + 字幕
+              </span>
+            )}
             <button
               type="submit"
               disabled={generating || !genQuery.trim()}
@@ -635,7 +746,7 @@ export const MotionStageClient: React.FC = () => {
                 border: "none",
                 cursor: generating || !genQuery.trim() ? "not-allowed" : "pointer",
                 opacity: generating || !genQuery.trim() ? 0.55 : 1,
-                padding: "10px 20px",
+                padding: "11px 22px",
                 borderRadius: 12,
                 background: "linear-gradient(90deg, #0284C7, #4F46E5)",
                 color: "#FFFFFF",
@@ -644,114 +755,170 @@ export const MotionStageClient: React.FC = () => {
                 whiteSpace: "nowrap",
               }}
             >
-              {generating ? `生成中 ${genProgress}%…` : "✨ DeepSeek 实时生成动画课"}
+              {generating ? `生成中 ${genProgress}%…` : "✨ 生成少儿动画"}
             </button>
           </div>
 
+          {/* 折叠高级设置面板（所有进阶选项整齐收纳在此，不干扰主视线） */}
+          {advancedOpen && (
+            <div
+              style={{
+                padding: "12px 14px",
+                borderRadius: 12,
+                background: "rgba(7, 11, 20, 0.72)",
+                border: "1px solid rgba(148, 163, 184, 0.2)",
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+                gap: 10,
+              }}
+            >
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "#94A3B8" }}>
+                <span>配音音色（微软免费 ¥0）</span>
+                <select
+                  value={subject === "chinese" && genVoice === "none" ? SUBJECT_META.chinese.defaultVoice : genVoice}
+                  onChange={(e) => setGenVoice(e.target.value)}
+                  style={{ background: "#0F172A", color: "#E2E8F0", border: "1px solid rgba(148,163,184,0.28)", borderRadius: 8, padding: "7px 9px", fontSize: 12 }}
+                >
+                  {VOICES.filter((v) => !(subject === "chinese" && v.id === "none")).map((v) => (
+                    <option key={v.id} value={v.id}>{v.label}</option>
+                  ))}
+                </select>
+              </label>
+
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "#94A3B8" }}>
+                <span>制作模式（统一 DeepSeek-V4.1-Flash）</span>
+                <select
+                  value={genStyleMode}
+                  onChange={(e) => setGenStyleMode(e.target.value as MotionStyleMode)}
+                  style={{ background: "#0F172A", color: "#E2E8F0", border: "1px solid rgba(148,163,184,0.28)", borderRadius: 8, padding: "7px 9px", fontSize: 12 }}
+                >
+                  <option value="story">🔥 分科故事片（默认 · 稳定高密）</option>
+                  <option value="director">🎨 自由导演 Canvas（手写定制动效）</option>
+                  <option value="cinematic">🎬 信息图纪录片</option>
+                  <option value="anime">🎌 动漫双人小剧场</option>
+                </select>
+              </label>
+
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "#94A3B8" }}>
+                <span>背景配乐（BGM）</span>
+                <select
+                  value={bgmChoice}
+                  onChange={(e) => setBgmChoice(e.target.value as "auto" | BgmMood | "off")}
+                  style={{ background: "#0F172A", color: "#FDE68A", border: "1px solid rgba(148,163,184,0.28)", borderRadius: 8, padding: "7px 9px", fontSize: 12 }}
+                >
+                  {BGM_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                </select>
+              </label>
+
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "#94A3B8" }}>
+                <span>播放倍速</span>
+                <select
+                  value={playbackRate}
+                  onChange={(e) => setPlaybackRate(Number(e.target.value))}
+                  style={{ background: "#0F172A", color: "#E2E8F0", border: "1px solid rgba(148,163,184,0.28)", borderRadius: 8, padding: "7px 9px", fontSize: 12 }}
+                >
+                  {SPEEDS.map((sp) => <option key={sp} value={sp}>{sp}x</option>)}
+                </select>
+              </label>
+
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 6 }}>
+                <button
+                  type="button"
+                  onClick={() => setGenWebSearch((v) => !v)}
+                  style={{
+                    border: `1px solid ${genWebSearch ? "#38BDF8" : "rgba(148,163,184,0.25)"}`,
+                    background: genWebSearch ? "rgba(56,189,248,0.14)" : "transparent",
+                    color: genWebSearch ? "#7DD3FC" : "#94A3B8",
+                    borderRadius: 8, padding: "6px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer",
+                  }}
+                >
+                  🌐 联网查证：{genWebSearch ? "开" : "关"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGenImages((v) => !v)}
+                  style={{
+                    border: `1px solid ${genImages ? "#FBBF24" : "rgba(148,163,184,0.25)"}`,
+                    background: genImages ? "rgba(251,191,36,0.14)" : "transparent",
+                    color: genImages ? "#FDE68A" : "#94A3B8",
+                    borderRadius: 8, padding: "6px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer",
+                  }}
+                >
+                  🎨 Qwen生图：{genImages ? "开" : "关"}
+                </button>
+                <input
+                  ref={bgmFileRef}
+                  type="file"
+                  accept="audio/mpeg,audio/wav,audio/ogg,audio/mp4,.mp3,.wav,.m4a,.ogg"
+                  onChange={handleCustomBgmFile}
+                  style={{ display: "none" }}
+                />
+                {customBgmUrl ? (
+                  <button
+                    type="button"
+                    onClick={handleClearCustomBgm}
+                    style={{ border: "1px solid #34D399", background: "rgba(52,211,153,0.15)", color: "#6EE7B7", borderRadius: 8, padding: "6px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                  >
+                    🎧 {customBgmName} ×
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => bgmFileRef.current?.click()}
+                    style={{ border: "1px solid rgba(148,163,184,0.25)", background: "transparent", color: "#CBD5E1", borderRadius: 8, padding: "6px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                  >
+                    🎵 导入本地 MP3
+                  </button>
+                )}
+                {lesson.subject !== "chinese" && (
+                  <button
+                    type="button"
+                    onClick={() => setShowSubtitles((v) => !v)}
+                    style={{ border: "1px solid rgba(148,163,184,0.25)", background: "transparent", color: showSubtitles ? "#7DD3FC" : "#94A3B8", borderRadius: 8, padding: "6px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                  >
+                    字幕：{showSubtitles ? "开" : "关"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setJsonOpen((v) => !v)}
+                  style={{ border: "1px solid rgba(148,163,184,0.25)", background: "transparent", color: "#94A3B8", borderRadius: 8, padding: "6px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                >
+                  {jsonOpen ? "收起 JSON" : "编辑 JSON"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 生成进度条 */}
           {(generating || genStageText || remoteStatus) && (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#7DD3FC" }}>
                 <span>{genStageText || remoteStatus}</span>
                 <span style={{ fontVariantNumeric: "tabular-nums" }}>{genProgress}%</span>
               </div>
-              <div
-                style={{
-                  height: 5,
-                  borderRadius: 999,
-                  background: "rgba(148, 163, 184, 0.16)",
-                  overflow: "hidden",
-                }}
-              >
-                <div
-                  style={{
-                    width: `${Math.max(5, genProgress)}%`,
-                    height: "100%",
-                    borderRadius: 999,
-                    background: "linear-gradient(90deg, #38BDF8, #818CF8)",
-                    transition: "width 280ms ease",
-                  }}
-                />
+              <div style={{ height: 5, borderRadius: 99, background: "rgba(148, 163, 184, 0.16)", overflow: "hidden" }}>
+                <div style={{ width: `${Math.max(5, genProgress)}%`, height: "100%", background: "linear-gradient(90deg, #38BDF8, #818CF8)", transition: "width 280ms ease" }} />
               </div>
             </div>
           )}
 
           {genError && (
-            <div
-              style={{
-                padding: "8px 12px",
-                borderRadius: 10,
-                background: "rgba(251, 113, 133, 0.14)",
-                border: "1px solid rgba(251, 113, 133, 0.4)",
-                color: "#FDA4AF",
-                fontSize: 13,
-              }}
-            >
-              生成失败：{genError}
-            </div>
-          )}
-
-          {historyItems.length > 0 && (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                flexWrap: "wrap",
-                paddingTop: 4,
-                borderTop: "1px solid rgba(148, 163, 184, 0.14)",
-              }}
-            >
-              <span style={{ fontSize: 12, fontWeight: 700, color: "#94A3B8" }}>
-                📚 已生成的历史视频（点击直接回看）：
-              </span>
-              {historyItems.slice(0, 10).map((item) => {
-                const isSelected = activeTaskId === item.task_id;
-                return (
-                  <button
-                    key={item.task_id}
-                    type="button"
-                    onClick={() => {
-                      setGenError("");
-                      setActiveTaskId(item.task_id);
-                    }}
-                    style={{
-                      border: `1px solid ${isSelected ? "#38BDF8" : "rgba(148, 163, 184, 0.24)"}`,
-                      background: isSelected ? "rgba(56, 189, 248, 0.18)" : "rgba(7, 11, 20, 0.65)",
-                      color: isSelected ? "#F8FAFC" : "#CBD5E1",
-                      borderRadius: 999,
-                      padding: "4px 12px",
-                      fontSize: 12,
-                      fontWeight: 600,
-                      cursor: "pointer",
-                    }}
-                    title={`${item.query} (${item.voiced ? "含配音" : "静音"})`}
-                  >
-                    {item.voiced ? "🔊 " : "🎞️ "}
-                    {item.query}
-                  </button>
-                );
-              })}
+            <div style={{ padding: "8px 12px", borderRadius: 10, background: "rgba(239,68,68,0.14)", border: "1px solid rgba(239,68,68,0.4)", color: "#FCA5A5", fontSize: 13 }}>
+              ⚠️ {genError}
             </div>
           )}
         </form>
 
-        {/* Main Workspace: 16:9 Stage + Optional Live DeepSeek JSON Inspector */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: jsonOpen ? "minmax(0, 1.55fr) minmax(360px, 0.85fr)" : "1fr",
-            gap: 18,
-            alignItems: "start",
-          }}
-        >
-          {/* Left: 16:9 Remotion Player + Chapter/Beat Scrubber */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        {/* ════════ Zone 3: 主舞台 16:9 播放器 + 极简底栏 ════════ */}
+        <div style={{ display: "grid", gridTemplateColumns: jsonOpen ? "minmax(0, 1.6fr) minmax(340px, 0.85fr)" : "1fr", gap: 16, alignItems: "start" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div
               style={{
-                borderRadius: 20,
+                borderRadius: 18,
                 overflow: "hidden",
-                border: "1px solid rgba(56, 189, 248, 0.28)",
-                boxShadow: "0 24px 70px rgba(0, 0, 0, 0.55)",
+                border: "1px solid rgba(148, 163, 184, 0.24)",
+                boxShadow: "0 24px 64px rgba(0, 0, 0, 0.55)",
                 background: "#000",
                 aspectRatio: "16 / 9",
                 width: "100%",
@@ -776,197 +943,193 @@ export const MotionStageClient: React.FC = () => {
               />
             </div>
 
-            {/* Interactive Scene & Beat Jump Strip */}
+            {/* 精简示范 + 最近历史 + 分镜折叠栏 */}
             <div
               style={{
-                borderRadius: 18,
-                background: "rgba(15, 23, 42, 0.72)",
-                border: "1px solid rgba(148, 163, 184, 0.18)",
-                padding: "16px 18px",
+                borderRadius: 14,
+                padding: "12px 16px",
+                background: "rgba(15, 23, 42, 0.68)",
+                border: "1px solid rgba(148, 163, 184, 0.16)",
                 display: "flex",
                 flexDirection: "column",
-                gap: 12,
+                gap: 10,
               }}
             >
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  fontSize: 13,
-                  color: "#94A3B8",
-                }}
-              >
-                <span style={{ fontWeight: 700, color: "#E2E8F0" }}>
-                  分镜节拍时间轴（点击任意节拍立即精确跳转至对应帧）
-                </span>
-                <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                  状态：{isPlaying ? "播放中" : "已暂停"} · 帧 {currentFrame} / {timeline.totalFrames} ({lesson.fps} fps)
-                </span>
-              </div>
-
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: `repeat(${Math.min(4, Math.max(1, timeline.scenes.length))}, minmax(0, 1fr))`,
-                  gap: 12,
-                }}
-              >
-                {timeline.scenes.map((sc) => {
-                  const isActiveScene = activeBeat?.sceneIndex === sc.sceneIndex;
-                  return (
-                    <div
-                      key={sc.scene.id}
-                      style={{
-                        borderRadius: 14,
-                        padding: "12px 14px",
-                        background: isActiveScene
-                          ? "rgba(56, 189, 248, 0.1)"
-                          : "rgba(15, 23, 42, 0.65)",
-                        border: `1px solid ${isActiveScene ? "rgba(56, 189, 248, 0.55)" : "rgba(148, 163, 184, 0.14)"}`,
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: 8,
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                        <span style={{ fontSize: 12, fontWeight: 700, color: "#38BDF8" }}>
-                          {sc.scene.kicker}
-                        </span>
-                        <span
-                          style={{
-                            fontSize: 11,
-                            padding: "2px 7px",
-                            borderRadius: 6,
-                            background: "rgba(148, 163, 184, 0.14)",
-                            color: "#CBD5E1",
-                            fontFamily: "Consolas, monospace",
-                          }}
-                        >
-                          {sc.scene.template}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: "#F1F5F9", lineHeight: 1.35 }}>
-                        {sc.scene.title}
-                      </div>
-
-                      <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 2 }}>
-                        {sc.beats.map((b) => {
-                          const isCurBeat =
-                            activeBeat?.sceneIndex === b.sceneIndex &&
-                            activeBeat?.beatIndex === b.beatIndex;
-                          return (
-                            <button
-                              key={b.beat.id}
-                              type="button"
-                              onClick={() => seekToFrame(b.globalStart)}
-                              style={{
-                                textAlign: "left",
-                                cursor: "pointer",
-                                padding: "6px 9px",
-                                borderRadius: 9,
-                                border: `1px solid ${isCurBeat ? "#38BDF8" : "rgba(148, 163, 184, 0.12)"}`,
-                                background: isCurBeat
-                                  ? "rgba(56, 189, 248, 0.2)"
-                                  : "rgba(2, 6, 23, 0.35)",
-                                color: isCurBeat ? "#F8FAFC" : "#94A3B8",
-                                fontSize: 12,
-                                lineHeight: 1.4,
-                                display: "-webkit-box",
-                                WebkitLineClamp: 2,
-                                WebkitBoxOrient: "vertical",
-                                overflow: "hidden",
-                              }}
-                              title={b.beat.narration}
-                            >
-                              <strong style={{ color: isCurBeat ? "#38BDF8" : "#64748B", marginRight: 5 }}>
-                                #{b.beatIndex + 1}
-                              </strong>
-                              {b.beat.narration}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Right: Live Editable DeepSeek JSON Schema Inspector */}
-          {jsonOpen && (
-            <div
-              style={{
-                borderRadius: 18,
-                background: "rgba(15, 23, 42, 0.85)",
-                border: "1px solid rgba(129, 140, 248, 0.35)",
-                padding: 16,
-                display: "flex",
-                flexDirection: "column",
-                gap: 12,
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <div>
-                  <div style={{ fontSize: 14, fontWeight: 800, color: "#E0E7FF" }}>
-                    DeepSeek 输出 · format: 3 分镜 JSON
-                  </div>
-                  <div style={{ fontSize: 12, color: "#94A3B8" }}>
-                    直接修改任意标题、节点、代码或口播词，点击应用即可实时重绘
-                  </div>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 12, color: "#94A3B8", fontWeight: 700 }}>精选示范：</span>
+                  {featuredDemos.map((item) => {
+                    const active = !activeTaskId && lesson.id === item.id;
+                    const label =
+                      item.id === "demo-story-shangyang"
+                        ? "📖 语文·商鞅立木"
+                        : item.id === "demo-math-chicken-rabbit"
+                          ? "🔢 数学·鸡兔同笼"
+                          : item.id === "demo-english-phonics"
+                            ? "🔤 英语·水果启蒙"
+                            : "🎬 运气的形状";
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectPreset(item)}
+                        style={{
+                          border: `1px solid ${active ? "#38BDF8" : "rgba(148,163,184,0.2)"}`,
+                          background: active ? "rgba(56,189,248,0.18)" : "rgba(7,11,20,0.5)",
+                          color: active ? "#E0F2FE" : "#CBD5E1",
+                          borderRadius: 999,
+                          padding: "4px 12px",
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
                 </div>
-                <button
-                  type="button"
-                  onClick={handleApplyJson}
-                  style={{
-                    border: "none",
-                    cursor: "pointer",
-                    padding: "7px 14px",
-                    borderRadius: 10,
-                    background: "linear-gradient(90deg, #0284C7, #4F46E5)",
-                    color: "#FFFFFF",
-                    fontSize: 13,
-                    fontWeight: 700,
-                    flexShrink: 0,
-                  }}
-                >
-                  应用到播放器
-                </button>
+
+                <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 12, color: "#94A3B8" }}>
+                  <span>当前画风：<strong style={{ color: "#FDE68A" }}>{activeStyleSpec.badge}</strong></span>
+                  <span>{hasSyncedAudio ? "🔊 含配音" : "🎵 仅配乐"} · {Math.round(timeline.totalFrames / (lesson.fps || 30))}秒</span>
+                  <button
+                    type="button"
+                    onClick={() => setTimelineOpen((v) => !v)}
+                    style={{
+                      border: "1px solid rgba(148,163,184,0.25)",
+                      background: "transparent",
+                      color: "#CBD5E1",
+                      borderRadius: 8,
+                      padding: "4px 10px",
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {timelineOpen ? "收起分镜 ▲" : `分镜时间轴 (${timeline.scenes.length} 幕) ▼`}
+                  </button>
+                </div>
               </div>
 
-              {jsonError && (
-                <div
-                  style={{
-                    padding: "8px 10px",
-                    borderRadius: 8,
-                    background: "rgba(251, 113, 133, 0.14)",
-                    border: "1px solid rgba(251, 113, 133, 0.45)",
-                    color: "#FDA4AF",
-                    fontSize: 12,
-                  }}
-                >
-                  {jsonError}
+              {historyItems.length > 0 && (
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", paddingTop: 6, borderTop: "1px solid rgba(148,163,184,0.12)" }}>
+                  <span style={{ fontSize: 12, color: "#94A3B8", fontWeight: 700 }}>最近生成：</span>
+                  {historyItems.slice(0, 8).map((item) => {
+                    const active = activeTaskId === item.task_id;
+                    return (
+                      <button
+                        key={item.task_id}
+                        type="button"
+                        onClick={() => {
+                          setGenerating(false);
+                          setGenError("");
+                          setActiveTaskId(item.task_id);
+                        }}
+                        style={{
+                          border: `1px solid ${active ? "#38BDF8" : "rgba(148,163,184,0.2)"}`,
+                          background: active ? "rgba(56,189,248,0.18)" : "rgba(7,11,20,0.45)",
+                          color: active ? "#E0F2FE" : "#CBD5E1",
+                          borderRadius: 999,
+                          padding: "3px 10px",
+                          fontSize: 12,
+                          cursor: "pointer",
+                          maxWidth: 180,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                        title={item.query}
+                      >
+                        {item.voiced ? "🔊 " : "🎞️ "}{item.query}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
+              {timelineOpen && (
+                <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(5, timeline.scenes.length)}, minmax(0, 1fr))`, gap: 8, paddingTop: 8, borderTop: "1px solid rgba(148,163,184,0.12)" }}>
+                  {timeline.scenes.map((sc) => {
+                    const isCur = activeBeat?.sceneIndex === sc.sceneIndex;
+                    return (
+                      <div
+                        key={sc.scene.id}
+                        style={{
+                          borderRadius: 10,
+                          padding: 10,
+                          background: isCur ? "rgba(56,189,248,0.12)" : "rgba(7,11,20,0.5)",
+                          border: `1px solid ${isCur ? "rgba(56,189,248,0.45)" : "rgba(148,163,184,0.15)"}`,
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 6,
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playerRef.current?.seekTo(sc.startFrame);
+                            setCurrentFrame(sc.startFrame);
+                          }}
+                          style={{ border: "none", background: "transparent", padding: 0, textAlign: "left", cursor: "pointer", color: "#F8FAFC" }}
+                        >
+                          <div style={{ fontSize: 11, color: "#38BDF8", fontWeight: 700 }}>{sc.scene.kicker}</div>
+                          <div style={{ fontSize: 13, fontWeight: 700, marginTop: 2 }}>{sc.scene.title}</div>
+                        </button>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                          {sc.beats.map((b) => {
+                            const bAct = activeBeat?.beat.id === b.beat.id;
+                            return (
+                              <button
+                                key={b.beat.id}
+                                type="button"
+                                onClick={() => {
+                                  playerRef.current?.seekTo(b.globalStart);
+                                  setCurrentFrame(b.globalStart);
+                                }}
+                                style={{
+                                  border: "none",
+                                  borderRadius: 6,
+                                  padding: "2px 7px",
+                                  fontSize: 11,
+                                  fontWeight: 700,
+                                  cursor: "pointer",
+                                  background: bAct ? "#38BDF8" : "rgba(148,163,184,0.16)",
+                                  color: bAct ? "#020617" : "#CBD5E1",
+                                }}
+                                title={b.beat.narration}
+                              >
+                                拍 {b.beatIndex + 1}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {jsonOpen && (
+            <div style={{ borderRadius: 16, background: "rgba(15, 23, 42, 0.85)", border: "1px solid rgba(148, 163, 184, 0.22)", padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontSize: 13, fontWeight: 700 }}>分镜 JSON（实时热改）</span>
+                <button
+                  type="button"
+                  onClick={handleApplyJson}
+                  style={{ border: "none", background: "#0284C7", color: "#FFF", borderRadius: 8, padding: "5px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                >
+                  应用预览
+                </button>
+              </div>
+              {jsonError && <div style={{ color: "#FCA5A5", fontSize: 12 }}>{jsonError}</div>}
               <textarea
                 value={jsonDraft}
                 onChange={(e) => setJsonDraft(e.target.value)}
-                spellCheck={false}
-                style={{
-                  width: "100%",
-                  height: 620,
-                  borderRadius: 12,
-                  background: "#070B14",
-                  color: "#CBD5E1",
-                  border: "1px solid rgba(148, 163, 184, 0.2)",
-                  padding: 12,
-                  fontFamily: "Consolas, 'JetBrains Mono', monospace",
-                  fontSize: 12,
-                  lineHeight: 1.5,
-                  resize: "vertical",
-                }}
+                rows={26}
+                style={{ width: "100%", background: "#050810", color: "#E2E8F0", border: "1px solid rgba(148,163,184,0.22)", borderRadius: 10, padding: 10, fontFamily: "monospace", fontSize: 12 }}
               />
             </div>
           )}

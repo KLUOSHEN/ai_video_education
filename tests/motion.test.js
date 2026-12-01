@@ -127,6 +127,410 @@ test("motion-schema 校验并归一化 formula-derive 公式步骤、符号与�
   assert.equal(scene.beats[1].action.focusMatrixRow, 1);
 });
 
+test("motion-schema 严格校验 visual-callout SVG 路径白名单、防 XSS 图片链接与 focusBox 钳制", () => {
+  const { scene } = MOTION_SCHEMA.validateMotionScene(
+    {
+      template: "visual-callout",
+      title: "梯度下降损失曲面",
+      props: {
+        imageUrl: "javascript:alert(1)",
+        elements: [
+          { id: "ok-path", type: "path", stage: 1, d: "M 120 150 Q 640 600 1160 150", tone: "primary" },
+          { id: "bad-path", type: "path", stage: 1, d: "M 0 0\"><script>alert(1)</script>", tone: "danger" },
+          { id: "box1", type: "rect", stage: 2, x: 9999, y: -50, w: 300, h: 120, label: "越界框" },
+        ],
+        movers: [
+          { id: "ball", shape: "dot", waypoints: [[150, 180], [640, 520]], label: "参数点" },
+        ],
+      },
+      beats: [
+        {
+          narration: "观察参数点沿损失曲线逐步滑向谷底极小值。",
+          action: {
+            revealStage: 2,
+            highlightIds: ["ok-path", "nonexistent"],
+            activeMovers: ["ball", "evil"],
+            focusBox: { x: 1100, y: 500, w: 999, h: 999, label: "谷底" },
+          },
+        },
+      ],
+    },
+    1,
+  );
+  assert.equal(scene.template, "visual-callout");
+  // 非法 javascript: 协议图片链接必须被丢弃
+  assert.equal(scene.props.imageUrl, undefined);
+  // 恶意 SVG path d 被过滤，仅保留合法路径与矩形
+  assert.equal(scene.props.elements.some((e) => e.id === "bad-path"), false);
+  assert.equal(scene.props.elements.some((e) => e.id === "ok-path"), true);
+  // 越界 rect 坐标与 focusBox 自动钳制在 1280x680 安全画布内
+  const rect = scene.props.elements.find((e) => e.id === "box1");
+  assert.ok(rect.x + rect.w <= 1280 && rect.y >= 10);
+  const fb = scene.beats[0].action.focusBox;
+  assert.ok(fb.x + fb.w <= 1280 && fb.y + fb.h <= 680);
+  assert.deepEqual(scene.beats[0].action.highlightIds, ["ok-path"]);
+  assert.deepEqual(scene.beats[0].action.activeMovers, ["ball"]);
+});
+
+test("motion-schema 校验 anime-theater 双角色台词、情绪、特效与黑板数据结构", () => {
+  const { scene } = MOTION_SCHEMA.validateMotionScene(
+    {
+      template: "anime-theater",
+      title: "小栈与动态规划",
+      props: {
+        backdrop: "invalid-scene",
+        imageUrl: "javascript:evil()",
+        senpaiName: "小映学姐",
+        kohaiName: "小栈学弟",
+      },
+      beats: [
+        {
+          narration: "学姐，为什么直接递归会超时爆炸啊？",
+          action: {
+            speaker: "kohai",
+            kohaiEmotion: "shocked",
+            senpaiEmotion: "happy",
+            mangaFx: "speedlines",
+            sfx: "whoosh",
+            board: { kind: "formula", title: "状态转移", latex: "$$dp[i] = dp[i-1] + dp[i-2]$$" },
+          },
+        },
+        {
+          narration: "因为同一个子问题被反复算了几百万次呀，拿张表记下来就行！",
+          action: { speaker: "senpai", senpaiEmotion: "proud", kohaiEmotion: "eureka", mangaFx: "sparkle", sfx: "ding" },
+        },
+      ],
+    },
+    0,
+  );
+  assert.equal(scene.template, "anime-theater");
+  assert.equal(scene.props.backdrop, "classroom");
+  assert.equal(scene.props.imageUrl, undefined);
+  assert.equal(scene.beats[0].speaker, "kohai");
+  assert.equal(scene.beats[1].speaker, "senpai");
+  assert.equal(scene.beats[0].action.board.latex, "dp[i] = dp[i-1] + dp[i-2]");
+  assert.equal(scene.beats[0].action.sfx, "whoosh");
+  assert.equal(scene.beats[1].action.mangaFx, "sparkle");
+});
+
+test("motion-schema 校验 cinematic 电影感知识大赏（树/对比/标题/BGM/音效/XSS过滤）", () => {
+  const { lesson } = MOTION_SCHEMA.validateMotionLesson(
+    {
+      category: "概率论",
+      bgm: { mood: "mystery", volume: 0.35 },
+      scenes: [
+        {
+          template: "cinematic",
+          title: "帕斯卡与费马",
+          props: {
+            era: "1654",
+            place: "巴黎 ⇄ 图卢兹",
+            imageUrl: "javascript:alert(1)",
+            imagePrompt: "暗金古书与羽毛笔光影",
+            visual: {
+              kind: "tree",
+              nodes: [
+                { id: "r", label: "50:20" },
+                { id: "a", label: "甲赢", parent: "r", accent: "gold" },
+                { id: "b", label: "乙赢", parent: "r", accent: "red" },
+              ],
+            },
+          },
+          beats: [
+            {
+              narration: "概率论，就诞生在这些信里。",
+              action: { reveal: 3, path: ["r", "b", "missing-id"], emphasis: ["概率论"], sfx: "shimmer" },
+            },
+          ],
+        },
+        {
+          template: "cinematic",
+          title: "运气的形状",
+          props: {
+            imageUrl: "/storage/images/mi-test.png",
+            visual: {
+              kind: "title",
+              title: "运气的形状",
+              latin: "DE FORMA FORTUNAE",
+              tagline: "人类如何把偶然写进数学",
+              references: ["帕斯卡与费马通信 1654"],
+            },
+          },
+          beats: [{ narration: "" }],
+        },
+      ],
+    },
+    { query: "运气的形状", styleMode: "cinematic" },
+  );
+  assert.equal(lesson.styleMode, "cinematic");
+  assert.deepEqual(lesson.bgm, { mood: "mystery", volume: 0.35 });
+  assert.equal(lesson.scenes.length, 2);
+  assert.equal(lesson.scenes[0].props.imageUrl, undefined);
+  assert.equal(lesson.scenes[0].props.imagePrompt, "暗金古书与羽毛笔光影");
+  assert.deepEqual(lesson.scenes[0].beats[0].action.path, ["r", "b"]);
+  assert.deepEqual(lesson.scenes[0].beats[0].action.emphasis, ["概率论"]);
+  assert.equal(lesson.scenes[0].beats[0].action.sfx, "shimmer");
+  assert.equal(lesson.scenes[1].props.imageUrl, "/storage/images/mi-test.png");
+  assert.equal(lesson.scenes[1].props.visual.kind, "title");
+  assert.equal(lesson.scenes[1].beats[0].action.sfx, "chime");
+  assert.ok(lesson.scenes[1].beats[0].durationFrames >= 120);
+
+  const outline = MOTION_SCHEMA.buildMotionOutlinePrompt("黑洞熵", "", "", "cinematic");
+  assert.ok(outline.system.includes("visualKind") && outline.system.includes("bgm"));
+  const scPrompt = MOTION_SCHEMA.buildMotionScenePrompt(
+    { kicker: "01 · 序幕", title: "事件视界", template: "cinematic", visualKind: "hook", needImage: true, goal: "抛出黑洞信息悖论" },
+    0,
+    6,
+    { query: "黑洞熵", persona: "", kbContext: "" },
+  );
+  assert.ok(scPrompt.system.includes("imagePrompt") && scPrompt.user.includes("hook"));
+});
+
+test("qwen-image 响应解析、Endpoint 组装与暗金电影提示词封装正确", () => {
+  const QWEN_IMAGE = require("../qwen-image");
+  const parsed = QWEN_IMAGE.parseQwenImageResponse({
+    output: {
+      choices: [{ message: { content: [{ image: "data:image/png;base64,iVBORw0KGgo=" }] } }],
+    },
+    usage: { output_width: 1664, output_height: 928 },
+    request_id: "req-qwen-1",
+  });
+  assert.equal(parsed.width, 1664);
+  assert.equal(parsed.height, 928);
+  assert.ok(parsed.imageVal.startsWith("data:image/png;base64,"));
+  const prompt = QWEN_IMAGE.buildCinematicImagePrompt("漆黑桌面上的象牙色骰子");
+  assert.ok(prompt.includes("象牙色骰子") && prompt.includes("严格禁止画面中出现任何文字"));
+  const inkPrompt = QWEN_IMAGE.buildCinematicImagePrompt("孤舟独钓寒江雪", "ink-paper");
+  assert.ok(inkPrompt.includes("宣纸") && inkPrompt.includes("孤舟独钓寒江雪"));
+  const pixelPrompt = QWEN_IMAGE.buildCinematicImagePrompt("骑士面对迷宫岔路", "pixel");
+  assert.ok(pixelPrompt.includes("16-bit") && pixelPrompt.includes("骑士面对迷宫岔路"));
+});
+
+test("motion-schema 支持 Vibe 8 套风格、hero-art/balance/kinetic 母版、sources 与多曲风 BGM", () => {
+  const { lesson } = MOTION_SCHEMA.validateMotionLesson(
+    {
+      category: "西方哲学",
+      vibeStyle: "ink-paper",
+      bgm: { mood: "guzheng", volume: 0.34 },
+      scenes: [
+        {
+          template: "cinematic",
+          title: "孤岛隐喻",
+          props: {
+            imagePrompt: "烟雨孤舟",
+            visual: {
+              kind: "hero-art",
+              headline: "孤岛与荒原",
+              tag: "EXHIBIT 01",
+              callouts: [{ x: 99, y: 2, label: "焦点A", detail: "自动钳制安全坐标" }],
+            },
+          },
+          beats: [{ narration: "当灯塔熄灭。", action: { sfx: "coin" } }],
+        },
+        {
+          template: "cinematic",
+          title: "失衡天平",
+          props: {
+            visual: {
+              kind: "balance",
+              left: { label: "消极虚无", value: "耗竭" },
+              right: { label: "积极重估", value: "创造" },
+              fulcrum: "自由的支点",
+            },
+          },
+          beats: [
+            { narration: "起初倾斜。", action: { tilt: -2.5 } },
+            { narration: "随后翻转。", action: { tilt: 0.9, sfx: "glitch" } },
+          ],
+        },
+        {
+          template: "cinematic",
+          title: "三句破局",
+          props: {
+            visual: {
+              kind: "kinetic",
+              lines: [
+                { text: "没有预设剧本", highlight: "预设剧本", accent: "red" },
+                { text: "恰恰是绝对自由", highlight: "绝对自由", accent: "gold" },
+              ],
+            },
+          },
+          beats: [{ narration: "没有预设，就是自由。", action: { reveal: 2 } }],
+        },
+      ],
+    },
+    { query: "虚无主义", styleMode: "cinematic", sources: [{ title: "尼采《快乐的科学》", url: "https://example.com/n" }] },
+  );
+  assert.equal(lesson.vibeStyle, "ink-paper");
+  assert.equal(lesson.bgm.mood, "guzheng");
+  assert.equal(lesson.sources.length, 1);
+  assert.equal(lesson.scenes[0].props.visual.kind, "hero-art");
+  assert.ok(lesson.scenes[0].props.visual.callouts[0].x <= 86 && lesson.scenes[0].props.visual.callouts[0].y >= 18);
+  assert.equal(lesson.scenes[0].beats[0].action.sfx, "coin");
+  assert.equal(lesson.scenes[1].beats[0].action.tilt, -1);
+  assert.equal(lesson.scenes[1].beats[1].action.sfx, "glitch");
+  assert.equal(lesson.scenes[2].props.visual.kind, "kinetic");
+});
+
+test("web-search 解析 DeepSeek /v1/tools/search 响应并按相关性排序拼装事实上下文", () => {
+  const WEB_SEARCH = require("../web-search");
+  const parsed = WEB_SEARCH.parseDeepSeekSearchResponse({
+    results: [
+      { title: "次要条目", url: "https://a.example/2", site_name: "Wiki", date: "2020", summary: "次要内容", rerank_score: 0.9 },
+      { title: "核心史料", url: "https://a.example/1", site_name: "Stanford", date: "2024", summary: "尼采在1882年提出核心论述", rerank_score: 2.3 },
+    ],
+  });
+  assert.equal(parsed.items[0].title, "核心史料");
+  assert.equal(parsed.sources.length, 2);
+  assert.ok(parsed.contextText.includes("尼采在1882年提出核心论述"));
+});
+
+test("canvas-sandbox 校验定制 Canvas 代码安全闸门、VM 预演与绘制密度统计", () => {
+  const SANDBOX = require("../canvas-sandbox");
+  const good = `\`\`\`javascript
+  const { W, H, t, palette } = state;
+  fx.particles(ctx, 20, 7, t, { color: palette.accent });
+  for (let i = 0; i < 12; i++) {
+    fx.glowCircle(ctx, 300 + i * 110, H * 0.45 + Math.sin(t * 6 + i) * 60, 26, palette.accent, 0.25);
+  }
+  fx.glowText(ctx, "自由的重塑", W / 2, 320, { size: 54, color: palette.ink, glow: true });
+  \`\`\``;
+  const rOk = SANDBOX.validateCanvasCode(good, { beatCount: 3, minDrawCalls: 10 });
+  assert.equal(rOk.ok, true);
+  assert.ok(rOk.drawCalls >= 10);
+
+  // 危险全局对象必须被拦截
+  const rBad = SANDBOX.validateCanvasCode("fetch('https://evil.com'); ctx.fillRect(0,0,10,10);");
+  assert.equal(rBad.ok, false);
+  assert.ok(rBad.error.includes("安全校验未通过"));
+
+  // 运行时抛错必须被 VM 试演捕获
+  const rErr = SANDBOX.validateCanvasCode("const a = undefinedVar + 1; ctx.fillRect(0,0,a,a);");
+  assert.equal(rErr.ok, false);
+
+  // 空画布（绘制过少）必须被拦下触发重试
+  const rEmpty = SANDBOX.validateCanvasCode("const x = state.t * 100; ctx.fillRect(x, 10, 20, 20);", { minDrawCalls: 10 });
+  assert.equal(rEmpty.ok, false);
+
+  // motion-schema 支持 custom-canvas 与 director 模式提示词
+  const { lesson } = MOTION_SCHEMA.validateMotionLesson(
+    {
+      styleMode: "director",
+      vibeStyle: "obsidian-gold",
+      scenes: [
+        {
+          template: "custom-canvas",
+          title: "高塔崩塌",
+          props: { era: "序幕", code: rOk.code, imageUrl: "javascript:bad()" },
+          beats: [{ narration: "所有标准都是别人写好的剧本。", action: { emphasis: ["剧本"], sfx: "boom" } }],
+        },
+      ],
+    },
+    { query: "虚无主义", styleMode: "director" },
+  );
+  assert.equal(lesson.styleMode, "director");
+  assert.equal(lesson.scenes[0].template, "custom-canvas");
+  assert.equal(lesson.scenes[0].props.imageUrl, undefined);
+  assert.equal(lesson.scenes[0].beats[0].action.sfx, "boom");
+  const bp = MOTION_SCHEMA.buildDirectorBlueprintPrompt("虚无主义", "", "", { vibeStyle: "auto" });
+  assert.ok(bp.system.includes("visualBlueprint") && bp.system.includes("绝对禁止教科书开场"));
+
+  // 回归测试：浏览器同款 strict 模式 new Function 绝不可因 eval/arguments 参数名报错
+  const browserFn = new Function(
+    "ctx", "state", "fx", "window", "document", "globalThis", "self", "fetch",
+    "XMLHttpRequest", "WebSocket", "localStorage", "sessionStorage", "location", "navigator", "Function",
+    `"use strict";\n${rOk.code}`,
+  );
+  assert.equal(typeof browserFn, "function");
+});
+
+test("motion-schema 校验 story-stage（《商鞅立木》同款剪影世界 + 9种叙事卡片 + 文献脚标）", () => {
+  const { lesson } = MOTION_SCHEMA.validateMotionLesson(
+    {
+      category: "历史博弈",
+      bgm: { mood: "mystery" },
+      scenes: [
+        {
+          template: "story-stage",
+          title: "五十金，你搬不搬？",
+          props: { world: "gate-crowd", chapterTag: "01 钩子", propLabel: "三丈≈7米" },
+          beats: [
+            {
+              narration: "一根木头从南门搬到北门，赏十金，没人动。",
+              action: {
+                citation: "《史记·商君列传》",
+                storyCard: { kind: "counter-stamp", kicker: "赏金", number: "10 金", stamp: "没人动" },
+              },
+            },
+            {
+              narration: "换成你站在人群里，搬不搬？",
+              action: {
+                blurBg: true,
+                storyCard: {
+                  kind: "dilemma",
+                  question: "五十金摆在眼前，你搬不搬？",
+                  leftBtn: { label: "搬", sub: "拿走五十金" },
+                  rightBtn: { label: "不搬", sub: "怕是骗局" },
+                },
+              },
+            },
+          ],
+        },
+      ],
+    },
+    { query: "商鞅立木", styleMode: "story" },
+  );
+  assert.equal(lesson.styleMode, "story");
+  assert.equal(lesson.scenes[0].template, "story-stage");
+  assert.equal(lesson.scenes[0].props.world, "gate-crowd");
+  assert.equal(lesson.scenes[0].beats[0].action.storyCard.kind, "counter-stamp");
+  assert.equal(lesson.scenes[0].beats[0].action.citation, "《史记·商君列传》");
+  assert.equal(lesson.scenes[0].beats[1].action.storyCard.kind, "dilemma");
+  const stOutline = MOTION_SCHEMA.buildMotionOutlinePrompt("商鞅立木", "", "", "story");
+  assert.ok(stOutline.system.includes("story-stage") && stOutline.system.includes("gate-crowd"));
+
+  // 验证 DeepSeek 上下文缓存前缀优化：同片不同幕必须共享完全一致的 system 与长公共 user 前缀
+  const ctx = {
+    query: "商鞅立木",
+    vibeStyle: "obsidian-gold",
+    webContext: "《史记·商君列传》记载秦孝公三年商鞅变法立木为信，以明不欺，赏五十金。",
+    kbContext: "战国变法史料",
+    outlineSummary: "第1幕：钩子\n第2幕：新法\n第3幕：冷启动",
+  };
+  const p0 = MOTION_SCHEMA.buildMotionScenePrompt(
+    { template: "story-stage", world: "gate-crowd", kicker: "01", title: "五十金", goal: "抛出悬念" },
+    0,
+    5,
+    ctx,
+  );
+  const p1 = MOTION_SCHEMA.buildMotionScenePrompt(
+    { template: "story-stage", world: "hall-pillars", kicker: "02", title: "新法", goal: "拆解条文" },
+    1,
+    5,
+    ctx,
+  );
+  assert.equal(p0.system, p1.system);
+  assert.ok(p0.system.length > 600);
+  let commonPrefixLen = 0;
+  while (commonPrefixLen < p0.user.length && p0.user[commonPrefixLen] === p1.user[commonPrefixLen]) commonPrefixLen++;
+  assert.ok(commonPrefixLen / p0.user.length > 0.55, `shared prefix ratio too low: ${commonPrefixLen}/${p0.user.length}`);
+
+  // 少儿 K12 语数英 3 科 × 15 风格分组校验
+  assert.equal(MOTION_SCHEMA.SUBJECT_STYLES.chinese.length, 5);
+  assert.equal(MOTION_SCHEMA.SUBJECT_STYLES.math.length, 5);
+  assert.equal(MOTION_SCHEMA.SUBJECT_STYLES.english.length, 5);
+  const { lesson: mathLesson } = MOTION_SCHEMA.validateMotionLesson(
+    { category: "小学数学", vibeStyle: "rpg", scenes: [{ template: "story-stage", title: "鸡兔同笼", props: { world: "cosmos-grid" }, beats: [{ narration: "全体兔兔抬起两条腿！" }] }] },
+    { query: "鸡兔同笼", styleMode: "story", subject: "math", grade: "primary" },
+  );
+  assert.equal(mathLesson.subject, "math");
+  assert.equal(mathLesson.grade, "primary");
+  assert.equal(mathLesson.vibeStyle, "rpg");
+  assert.equal(mathLesson.bgm.mood, "chiptune");
+  const enOutline = MOTION_SCHEMA.buildMotionOutlinePrompt("Apple 水果单词", "", "", "story", { subject: "english", grade: "kindergarten" });
+  assert.ok(enOutline.user.includes("幼儿园") && enOutline.user.includes("英语"));
+});
+
 test("parseMp3DurationMs 精确解析 MPEG-1 Layer III 音频帧时长", () => {
   // 构造 10 个合法的 MPEG-1 Layer III 128kbps 44.1kHz 无填充帧（每帧 417 字节，每帧 1152/44100 ≈ 26.122ms）
   const frameLen = 417;
@@ -188,11 +592,13 @@ test("POST /api/v1/motion/generate 创建 format:3 任务并可由 status 查询
   const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "ai-edu-motion-test-"));
   const prevData = process.env.APP_DATA_DIR;
   const prevStorage = process.env.APP_STORAGE_DIR;
+  const prevExports = process.env.APP_EXPORTS_DIR;
   const prevDs = process.env.DEEPSEEK_API_KEY;
   const prevArk = process.env.ARK_API_KEY;
 
   process.env.APP_DATA_DIR = path.join(tempRoot, "data");
   process.env.APP_STORAGE_DIR = path.join(tempRoot, "storage");
+  process.env.APP_EXPORTS_DIR = path.join(tempRoot, "exports");
 
   delete require.cache[require.resolve("../server")];
   const app = require("../server");
@@ -228,10 +634,34 @@ test("POST /api/v1/motion/generate 创建 format:3 任务并可由 status 查询
     assert.equal(statusJson.data.format, 3);
     assert.equal(statusJson.data.query, "哈希表冲突解决");
     assert.equal(statusJson.data.status, "failed");
+
+    // 测试 MP4 导出落盘到专用 exports 目录（含路径穿越清洗与非 MP4 拒绝）
+    const fakeMp4 = Buffer.alloc(64, 0);
+    fakeMp4.writeUInt32BE(24, 0);
+    fakeMp4.write("ftypisom", 4, "ascii");
+    const expRes = await fetch(`${baseUrl}/api/v1/motion/export?filename=${encodeURIComponent("../../商鞅立木-720p.mp4")}`, {
+      method: "POST",
+      headers: { "Content-Type": "video/mp4" },
+      body: fakeMp4,
+    });
+    assert.equal(expRes.status, 201);
+    const expJson = await expRes.json();
+    assert.ok(expJson.data.filename.includes("商鞅立木-720p") && expJson.data.filename.endsWith(".mp4"));
+    assert.ok(!expJson.data.filename.includes(".."));
+    const savedBuf = await fs.readFile(expJson.data.absolutePath);
+    assert.equal(savedBuf.length, 64);
+
+    const badExp = await fetch(`${baseUrl}/api/v1/motion/export?filename=bad.mp4`, {
+      method: "POST",
+      headers: { "Content-Type": "video/mp4" },
+      body: Buffer.from("not-an-mp4-file-at-all-123456789012345"),
+    });
+    assert.equal(badExp.status, 400);
   } finally {
     await new Promise((resolve) => app.server.close(resolve));
     if (prevData === undefined) delete process.env.APP_DATA_DIR; else process.env.APP_DATA_DIR = prevData;
     if (prevStorage === undefined) delete process.env.APP_STORAGE_DIR; else process.env.APP_STORAGE_DIR = prevStorage;
+    if (prevExports === undefined) delete process.env.APP_EXPORTS_DIR; else process.env.APP_EXPORTS_DIR = prevExports;
     if (prevDs !== undefined) process.env.DEEPSEEK_API_KEY = prevDs;
     if (prevArk !== undefined) process.env.ARK_API_KEY = prevArk;
     delete require.cache[require.resolve("../server")];

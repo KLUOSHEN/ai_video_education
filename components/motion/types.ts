@@ -5,7 +5,52 @@ export type MotionTemplateId =
   | "flow-graph"
   | "code-trace"
   | "compare-cards"
-  | "formula-derive";
+  | "formula-derive"
+  | "visual-callout"
+  | "anime-theater"
+  | "cinematic"
+  | "custom-canvas"
+  | "story-stage";
+
+/** 少儿学段与语数英学科分类 */
+export type K12Grade = "kindergarten" | "primary";
+export type K12Subject = "chinese" | "math" | "english";
+
+/** 课程整体风格：爆款故事片 / Pro自由导演 / Vibe多风格 / 动漫双人小剧场 / 极客科技 */
+export type MotionStyleMode = "story" | "director" | "cinematic" | "anime" | "tech";
+export type VibeStyleId =
+  // 语文 · 东方美学（5套）
+  | "gufeng"
+  | "ink-paper"
+  | "qinghua"
+  | "dunhuang"
+  | "scroll"
+  // 数学 · 游戏闯关与趣味图解（5套）
+  | "pixel"
+  | "farm"
+  | "rpg"
+  | "cards"
+  | "isotype"
+  // 英语 · 明亮流行与手绘启蒙（5套）
+  | "clay"
+  | "variety"
+  | "journal"
+  | "memphis"
+  | "sketch"
+  // 经典保留风格（兼容已有历史课程）
+  | "obsidian-gold"
+  | "blueprint"
+  | "chalkboard"
+  | "neon-cyber"
+  | "editorial"
+  | "investigation";
+export type BgmMood = "mystery" | "wonder" | "tension" | "calm" | "guzheng" | "synthwave" | "chiptune" | "playful";
+
+export interface LessonBgm {
+  mood: BgmMood;
+  /** 0..1 base volume (default 0.34) */
+  volume?: number;
+}
 
 export interface CameraTarget {
   /** Normalized offset from stage center in px (1920x1080 space) */
@@ -93,15 +138,54 @@ export interface BeatAction {
   focusMatrixRow?: number | null;
   /** formula-derive: intuitive 1-line takeaway banner */
   intuition?: string;
+  /** visual-callout: reveal elements with stage <= revealStage */
+  revealStage?: number;
+  /** visual-callout: element ids to glow/pulse in this beat */
+  highlightIds?: string[];
+  /** visual-callout: mover ids animating along waypoints in this beat */
+  activeMovers?: string[];
+  /** visual-callout: spotlight zoom-pan box in 1280x680 canvas coordinates */
+  focusBox?: VisualFocusBox | null;
+  /** visual-callout: right-panel callout card content */
+  calloutCard?: VisualCalloutNote;
+  /** anime-theater: active speaker role */
+  speaker?: AnimeSpeaker;
+  /** anime-theater: senpai & kohai emotions for this beat */
+  senpaiEmotion?: AnimeEmotion;
+  kohaiEmotion?: AnimeEmotion;
+  /** anime-theater: screen-wide manga FX */
+  mangaFx?: AnimeMangaFx;
+  /** anime-theater: sound effect triggered on beat start */
+  sfx?: AnimeSfxType;
+  /** anime-theater: center chalkboard/stage visual payload */
+  board?: AnimeBoardPayload | null;
+  /** cinematic: how many visual items revealed up to this beat */
+  reveal?: number;
+  /** cinematic: highlighted item index (0-based) or null */
+  focus?: number | null;
+  /** cinematic: tree node ids on the highlighted path */
+  path?: string[];
+  /** cinematic: words in the caption painted gold */
+  emphasis?: string[];
+  /** cinematic balance visual: beam tilt -1 (left heavy) .. 0 .. 1 (right heavy) */
+  tilt?: number;
+  /** story-stage: beat-level visual stage overlay (changes every 2-3s!) */
+  storyCard?: StoryBeatVisual | null;
+  /** story-stage: blur silhouette backdrop during this beat */
+  blurBg?: boolean;
+  /** story-stage: tiny scholarly source footnote printed right below subtitle */
+  citation?: string;
 }
 
 export interface MotionBeat {
   id: string;
   narration: string;
   durationFrames: number;
-  /** Optional audio URL from Edge-TTS / Qwen CosyVoice */
+  /** Optional speaker role for dual-voice TTS (senpai=female, kohai=male) */
+  speaker?: AnimeSpeaker;
+  /** Optional audio URL from Edge-TTS / DeepSeek TTS */
   audio?: string;
-  /** Optional word/phrase timing ratios for karaoke highlight */
+  /** Optional word/phrase timing ratios for karaoke & lip-sync */
   wordTimings?: WordTiming[];
   action?: BeatAction;
 }
@@ -205,6 +289,385 @@ export interface FormulaDeriveProps {
   matrix?: FormulaMatrixData | null;
 }
 
+export type VisualTone = "primary" | "secondary" | "success" | "warn" | "danger" | "neutral";
+
+export interface VisualFocusBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  label?: string;
+  tone?: VisualTone;
+}
+
+export interface VisualCalloutNote {
+  title: string;
+  detail: string;
+  metric?: string;
+  tone?: VisualTone;
+}
+
+export type VisualElement =
+  | {
+      id: string;
+      type: "grid";
+      stage?: number;
+      xLabel?: string;
+      yLabel?: string;
+      origin?: [number, number];
+    }
+  | {
+      id: string;
+      type: "rect";
+      stage?: number;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      rx?: number;
+      label?: string;
+      subLabel?: string;
+      tone?: VisualTone;
+      dashed?: boolean;
+      fillOpacity?: number;
+    }
+  | {
+      id: string;
+      type: "circle";
+      stage?: number;
+      cx: number;
+      cy: number;
+      r: number;
+      label?: string;
+      tone?: VisualTone;
+      dashed?: boolean;
+      fillOpacity?: number;
+    }
+  | {
+      id: string;
+      type: "line";
+      stage?: number;
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+      label?: string;
+      tone?: VisualTone;
+      dashed?: boolean;
+      arrow?: boolean;
+      strokeWidth?: number;
+    }
+  | {
+      id: string;
+      type: "path";
+      stage?: number;
+      d: string;
+      label?: string;
+      labelPos?: [number, number];
+      tone?: VisualTone;
+      dashed?: boolean;
+      arrow?: boolean;
+      strokeWidth?: number;
+      fillOpacity?: number;
+    }
+  | {
+      id: string;
+      type: "text";
+      stage?: number;
+      x: number;
+      y: number;
+      text: string;
+      size?: number;
+      tone?: VisualTone;
+      align?: "start" | "middle" | "end";
+    };
+
+export interface VisualMover {
+  id: string;
+  shape: "dot" | "beam" | "box";
+  waypoints: Array<[number, number]>;
+  w?: number;
+  h?: number;
+  r?: number;
+  label?: string;
+  tone?: VisualTone;
+  loop?: boolean;
+}
+
+export interface VisualLegendItem {
+  label: string;
+  detail: string;
+  tone?: VisualTone;
+}
+
+export interface VisualCalloutProps {
+  subtitle?: string;
+  /** Optional realistic backdrop image URL (Mode B: Doubao image callout slot) */
+  imageUrl?: string;
+  /** Optional image prompt metadata reserved for on-demand Doubao image generation */
+  imagePrompt?: string;
+  showGrid?: boolean;
+  elements: VisualElement[];
+  movers?: VisualMover[];
+  legend?: VisualLegendItem[];
+}
+
+export type AnimeSpeaker = "senpai" | "kohai";
+export type AnimeEmotion = "happy" | "confused" | "shocked" | "thinking" | "eureka" | "proud";
+export type AnimeBackdropId = "classroom" | "cyber-lab" | "star-observatory" | "meadow-sky";
+export type AnimeMangaFx = "none" | "speedlines" | "sparkle" | "sweat";
+export type SfxType =
+  | "none"
+  | "pop"
+  | "ding"
+  | "whoosh"
+  | "boing"
+  | "boom"
+  | "riser"
+  | "tick"
+  | "chime"
+  | "shimmer"
+  | "paper"
+  | "type"
+  | "coin"
+  | "glitch";
+export type AnimeSfxType = SfxType;
+
+// ── Vibe 知识大赏（cinematic 多风格引擎，16 种视觉母版）──
+export type CinematicKind =
+  | "hook"
+  | "hero-art"
+  | "balance"
+  | "kinetic"
+  | "timeline"
+  | "compare"
+  | "tree"
+  | "bars"
+  | "quote"
+  | "list"
+  | "flow"
+  | "sequence"
+  | "formula"
+  | "code"
+  | "bignumber"
+  | "title";
+
+export type CinematicObject = "cube" | "coin" | "orb" | "glyph";
+export type CinematicAccent = "gold" | "red" | "cream";
+
+export type CinematicVisual =
+  | { kind: "hook"; object: CinematicObject; faces?: string[]; glyph?: string; label?: string }
+  | {
+      kind: "hero-art";
+      headline: string;
+      caption?: string;
+      tag?: string;
+      callouts?: Array<{ x: number; y: number; label: string; detail?: string }>;
+    }
+  | {
+      kind: "balance";
+      left: { label: string; value?: string; sub?: string };
+      right: { label: string; value?: string; sub?: string };
+      fulcrum?: string;
+      initialTilt?: number;
+    }
+  | {
+      kind: "kinetic";
+      lines: Array<{ text: string; highlight?: string; accent?: CinematicAccent }>;
+      kicker?: string;
+    }
+  | { kind: "timeline"; events: Array<{ year: string; label: string; sub?: string }> }
+  | {
+      kind: "compare";
+      items: Array<{ label: string; value: string; sub?: string; accent?: CinematicAccent }>;
+      verdict?: string;
+    }
+  | {
+      kind: "tree";
+      nodes: Array<{ id: string; label: string; parent?: string; accent?: CinematicAccent }>;
+      note?: string;
+    }
+  | {
+      kind: "bars";
+      title?: string;
+      bars: Array<{ label: string; value: number; display?: string }>;
+      curve?: boolean;
+      unit?: string;
+    }
+  | { kind: "quote"; text: string; author: string; keywords?: string[] }
+  | { kind: "list"; items: Array<{ title: string; detail?: string }> }
+  | { kind: "flow"; nodes: Array<{ label: string; sub?: string }> }
+  | {
+      kind: "sequence";
+      actors: [string, string];
+      messages: Array<{ from: 0 | 1; label: string; sub?: string }>;
+    }
+  | { kind: "formula"; latex: string; caption?: string; terms?: Array<{ tex: string; meaning: string }> }
+  | { kind: "code"; language: string; code: string; note?: string }
+  | { kind: "bignumber"; value: string; label: string; sub?: string }
+  | {
+      kind: "title";
+      title: string;
+      latin?: string;
+      tagline?: string;
+      credit?: string;
+      references?: string[];
+    };
+
+export interface CinematicProps {
+  /** Top-left gold anchor: year / step, e.g. "1974" or "第一步" */
+  era?: string;
+  /** Under the anchor: place · people or stage description */
+  place?: string;
+  /** Top-right faint source citation (latin / english) */
+  source?: string;
+  /** Top-right source in Chinese, e.g. 《分组网络互联协议》 */
+  sourceZh?: string;
+  /** Optional AI backdrop (Qwen-Image) */
+  imageUrl?: string;
+  imagePrompt?: string;
+  visual: CinematicVisual;
+}
+
+// ── 爆款故事片（story-stage：《商鞅立木》同款剪影舞台 + 每拍切换视觉组件 + 文献脚标）──
+export type StoryWorldId =
+  | "gate-crowd"
+  | "hall-pillars"
+  | "desert-army"
+  | "night-inn"
+  | "candle-dark"
+  | "city-skyline"
+  | "cosmos-grid";
+
+export type StoryBeatVisual =
+  | {
+      kind: "counter-stamp";
+      kicker?: string;
+      number: string;
+      sub?: string;
+      multiplier?: string;
+      stamp?: string;
+      stampTone?: "red" | "gold";
+    }
+  | {
+      kind: "dilemma";
+      kicker?: string;
+      question: string;
+      leftBtn: { label: string; sub?: string };
+      rightBtn: { label: string; sub?: string };
+      highlight?: "left" | "right" | "none";
+    }
+  | {
+      kind: "tech-card";
+      era?: string;
+      headline: string;
+      sub?: string;
+      cardTag: string;
+      cardTitle: string;
+      status: string;
+      progress: number; // 0..100
+      metricLabel?: string;
+      metricValue?: string;
+    }
+  | {
+      kind: "scroll-quote";
+      leftTitle: string;
+      leftSub?: string;
+      leftAccent?: string;
+      sourceTitle: string;
+      verticalLines: string[];
+    }
+  | {
+      kind: "stack-cards";
+      items: Array<{ title: string; detail: string; accent?: "gold" | "red" }>;
+      revealCount?: number;
+      stamp?: string;
+    }
+  | {
+      kind: "morph-word";
+      fromWord?: string;
+      toWord: string;
+      kicker?: string;
+      sub?: string;
+      tone?: "gold" | "red";
+    }
+  | {
+      kind: "hockey-curve";
+      headline: string;
+      badge?: string;
+      badgeSub?: string;
+      milestones: [string, string, string];
+      progress?: number;
+    }
+  | {
+      kind: "step-arc";
+      headline: string;
+      sub?: string;
+      steps: Array<{ title: string; detail?: string }>;
+      revealCount?: number;
+      arcFrom?: string;
+      arcTo?: string;
+      highlightTag?: string;
+    }
+  | {
+      kind: "bumper";
+      series?: string;
+      title: string;
+      subtitle?: string;
+    };
+
+export interface StoryStageProps {
+  world: StoryWorldId;
+  chapterTag?: string;
+  /** Optional Qwen-Image 3.0 background image blended gently into the world */
+  imageUrl?: string;
+  imagePrompt?: string;
+  /** Optional prop highlight inside world (e.g. "pole" 7m wooden beam) */
+  propLabel?: string;
+}
+
+export interface CustomCanvasProps {
+  /** Top-left anchor: year or act label */
+  era?: string;
+  place?: string;
+  source?: string;
+  sourceZh?: string;
+  /** Optional Qwen-Image 3.0 art asset passed into state.img */
+  imageUrl?: string;
+  imagePrompt?: string;
+  /** Brief description of what this bespoke scene visualizes */
+  visualSummary?: string;
+  /** Sandboxed deterministic Canvas 2D body receiving (ctx, state, H) */
+  code: string;
+}
+
+export interface AnimeBoardPayload {
+  kind: "none" | "prop" | "formula" | "diagram" | "code";
+  title?: string;
+  /** prop: emoji/icon badge + bold highlight phrase */
+  badge?: string;
+  headline?: string;
+  subline?: string;
+  /** formula: KaTeX LaTeX string */
+  latex?: string;
+  /** diagram: 2-4 crisp flow steps shown on anime chalkboard */
+  nodes?: Array<{ label: string; sub?: string; tone?: VisualTone }>;
+  /** code: compact 3-6 lines of code */
+  code?: string;
+  language?: string;
+  tone?: VisualTone;
+}
+
+export interface AnimeTheaterProps {
+  backdrop: AnimeBackdropId;
+  /** Optional AI-generated anime backdrop image URL (Mode B slot) */
+  imageUrl?: string;
+  episodeTag?: string;
+  senpaiName?: string;
+  kohaiName?: string;
+  defaultBoard?: AnimeBoardPayload | null;
+}
+
 export type MotionScene =
   | {
       id: string;
@@ -250,6 +713,51 @@ export type MotionScene =
       transition?: "fade" | "slide" | "zoom";
       props: FormulaDeriveProps;
       beats: MotionBeat[];
+    }
+  | {
+      id: string;
+      template: "visual-callout";
+      kicker: string;
+      title: string;
+      transition?: "fade" | "slide" | "zoom";
+      props: VisualCalloutProps;
+      beats: MotionBeat[];
+    }
+  | {
+      id: string;
+      template: "anime-theater";
+      kicker: string;
+      title: string;
+      transition?: "fade" | "slide" | "zoom";
+      props: AnimeTheaterProps;
+      beats: MotionBeat[];
+    }
+  | {
+      id: string;
+      template: "cinematic";
+      kicker: string;
+      title: string;
+      transition?: "fade" | "slide" | "zoom";
+      props: CinematicProps;
+      beats: MotionBeat[];
+    }
+  | {
+      id: string;
+      template: "custom-canvas";
+      kicker: string;
+      title: string;
+      transition?: "fade" | "slide" | "zoom";
+      props: CustomCanvasProps;
+      beats: MotionBeat[];
+    }
+  | {
+      id: string;
+      template: "story-stage";
+      kicker: string;
+      title: string;
+      transition?: "fade" | "slide" | "zoom";
+      props: StoryStageProps;
+      beats: MotionBeat[];
     };
 
 export interface MotionLessonData {
@@ -261,6 +769,12 @@ export interface MotionLessonData {
   width: number;
   height: number;
   theme: MotionThemeId;
+  styleMode?: MotionStyleMode;
+  subject?: K12Subject;
+  grade?: K12Grade;
+  vibeStyle?: VibeStyleId;
+  bgm?: LessonBgm | null;
+  sources?: Array<{ title: string; url?: string; site?: string }>;
   scenes: MotionScene[];
 }
 

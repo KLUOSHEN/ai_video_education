@@ -21,7 +21,9 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@remotion/media": "^4.0.547",
     "@remotion/player": "^4.0.547",
+    "@remotion/web-renderer": "^4.0.547",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/katex": "^0.16.8",
     "@types/node": "^26.4.0",

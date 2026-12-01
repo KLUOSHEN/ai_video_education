@@ -12,6 +12,9 @@ const crypto = require("node:crypto");
 const { URL } = require("node:url");
 const MOTION_SCHEMA = require("./motion-schema");
 const EDGE_TTS = require("./edge-tts");
+const QWEN_IMAGE = require("./qwen-image");
+const WEB_SEARCH = require("./web-search");
+const CANVAS_SANDBOX = require("./canvas-sandbox");
 loadEnv(path.join(__dirname, ".env"));
 // 检索增强生成(RAG)模块——文档切片/向量化/检索/持久化, 见 rag.js
 const rag = require("./rag");
@@ -36,6 +39,7 @@ const DATA_DIR = path.resolve(
 const STORAGE_DIR = path.resolve(
   process.env.APP_STORAGE_DIR || path.join(ROOT, "storage"),
 );
+const EXPORTS_DIR = path.resolve(process.env.APP_EXPORTS_DIR || path.join(ROOT, "exports"));
 const STORE_FILE = path.join(DATA_DIR, "store.json");
 const API_PREFIX = "/api/v1";
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
@@ -962,7 +966,10 @@ async function llmJson({
     temperature,
   };
   if (jsonMode && provider === "deepseek") reqBody.response_format = { type: "json_object" };
-  if (provider === "deepseek" && disableThinking) reqBody.thinking = { type: "disabled" };
+  if (provider === "deepseek") {
+    reqBody.thinking = { type: disableThinking ? "disabled" : "enabled" };
+    if (!disableThinking && reqBody.max_tokens < 12000) reqBody.max_tokens = 12000;
+  }
   const res = await fetch(cfg.endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.apiKey}` },
@@ -976,7 +983,56 @@ async function llmJson({
   const data = await res.json();
   const raw = data.choices?.[0]?.message?.content?.trim();
   if (!raw) throw new Error(`LLM 未返回内容${label ? `（${label}）` : ""}`);
-  return parseLLMJson(raw);
+  const parsed = parseLLMJson(raw);
+  const u = data.usage || {};
+  const usage = {
+    hit: Number(u.prompt_cache_hit_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0) || 0,
+    miss: Number(u.prompt_cache_miss_tokens ?? Math.max(0, (Number(u.prompt_tokens) || 0) - (Number(u.prompt_cache_hit_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0) || 0))) || 0,
+    output: Number(u.completion_tokens || 0) || 0,
+  };
+  return { parsed, usage };
+}
+
+function isDeepSeekPeakBeijingTime(date = new Date()) {
+  // 北京时间 UTC+8，工作日 9:00-12:00 / 14:00-18:00 为高峰（其余含周末为闲时半价）
+  const bj = new Date(date.getTime() + 8 * 3600 * 1000);
+  const day = bj.getUTCDay();
+  if (day === 0 || day === 6) return false;
+  const h = bj.getUTCHours();
+  return (h >= 9 && h < 12) || (h >= 14 && h < 18);
+}
+
+function createUsageTracker(modelName = "deepseek-flash") {
+  const acc = { calls: 0, cacheHitTokens: 0, cacheMissTokens: 0, outputTokens: 0, model: modelName };
+  return {
+    add(usage, model) {
+      if (model) acc.model = model;
+      if (!usage) return;
+      acc.calls += 1;
+      acc.cacheHitTokens += Number(usage.hit || 0);
+      acc.cacheMissTokens += Number(usage.miss || 0);
+      acc.outputTokens += Number(usage.output || 0);
+    },
+    summary() {
+      const totalIn = acc.cacheHitTokens + acc.cacheMissTokens;
+      const hitRatePct = totalIn > 0 ? Math.round((acc.cacheHitTokens / totalIn) * 1000) / 10 : 0;
+      const peak = isDeepSeekPeakBeijingTime();
+      const mult = peak ? 2 : 1;
+      // 统一 DeepSeek-V4.1-Flash 官方价（元/百万 tokens）：闲时 hit=0.02 miss=1.0 out=4.0（高峰 2x）
+      const rHit = 0.02 * mult;
+      const rMiss = 1.0 * mult;
+      const rOut = 4.0 * mult;
+      const costYuan =
+        (acc.cacheHitTokens * rHit + acc.cacheMissTokens * rMiss + acc.outputTokens * rOut) / 1_000_000;
+      return {
+        ...acc,
+        totalInputTokens: totalIn,
+        hitRatePct,
+        pricingPeriod: peak ? "peak" : "off-peak",
+        estimatedCostYuan: Number(costYuan.toFixed(4)),
+      };
+    },
+  };
 }
 
 // 默认仅使用 DeepSeek-V4.1-Flash-1017；豆包 ARK 仅作暂存备用回退
@@ -994,14 +1050,14 @@ async function llmJsonWithFallback(opts) {
   for (const provider of candidates) {
     try {
       const cfg = llmProviderConfig(provider);
-      const json = await llmJson({
+      const { parsed: json, usage } = await llmJson({
         ...opts,
         provider,
         model: opts.providerModels?.[provider] || undefined,
         jsonMode: opts.jsonMode !== false && provider === "deepseek",
-        disableThinking: provider === "deepseek",
+        disableThinking: provider === "deepseek" && !opts.enableThinking,
       });
-      return { json, provider, model: opts.providerModels?.[provider] || cfg.model };
+      return { json, usage, provider, model: opts.providerModels?.[provider] || cfg.model };
     } catch (e) {
       lastErr = e;
       log("llm.fallback", { provider, label: opts.label || "", message: e.message });
@@ -1010,7 +1066,64 @@ async function llmJsonWithFallback(opts) {
   throw lastErr || new ApiError(502, "PROVIDER_ERROR", "所有模型调用均失败");
 }
 
-// ════════════ 纯代码动画课件（format: 3）：DeepSeek-V4.1-Flash 编排 + DeepSeek 官方 TTS ════════════
+// 纯文本/代码模式调用（供 Pro 自由导演模式直接生成高质量 Canvas 2D 代码，避免 JSON 字符串转义出错）
+async function llmTextWithFallback(opts) {
+  const preferred = String(opts.preferredProvider || "deepseek").trim().toLowerCase();
+  const candidates = [...new Set([preferred, "deepseek", "ark"])].filter((p) => {
+    if (p === "deepseek") return !!process.env.DEEPSEEK_API_KEY;
+    if (p === "ark") return !!process.env.ARK_API_KEY;
+    return false;
+  });
+  if (!candidates.length) {
+    throw new ApiError(503, "SERVICE_UNAVAILABLE", "未配置 DEEPSEEK_API_KEY");
+  }
+  let lastErr = null;
+  for (const provider of candidates) {
+    try {
+      const cfg = llmProviderConfig(provider);
+      const model = opts.providerModels?.[provider] || cfg.model;
+      const reqBody = {
+        model,
+        messages: [
+          { role: "system", content: opts.system },
+          { role: "user", content: opts.user },
+        ],
+        max_tokens: opts.maxTokens || 4800,
+        temperature: opts.temperature ?? 0.55,
+      };
+      if (provider === "deepseek") {
+        reqBody.thinking = { type: opts.enableThinking ? "enabled" : "disabled" };
+        if (opts.enableThinking && reqBody.max_tokens < 12000) reqBody.max_tokens = 12000;
+      }
+      const res = await fetch(cfg.endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.apiKey}` },
+        body: JSON.stringify(reqBody),
+        signal: AbortSignal.timeout(opts.timeoutMs || 120_000),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new ApiError(502, "PROVIDER_ERROR", `${provider} 返回 ${res.status}: ${err.error?.message || "未知错误"}`);
+      }
+      const data = await res.json();
+      const text = data.choices?.[0]?.message?.content?.trim();
+      if (!text) throw new Error(`LLM 未返回文本内容${opts.label ? `（${opts.label}）` : ""}`);
+      const u = data.usage || {};
+      const usage = {
+        hit: Number(u.prompt_cache_hit_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0) || 0,
+        miss: Number(u.prompt_cache_miss_tokens ?? Math.max(0, (Number(u.prompt_tokens) || 0) - (Number(u.prompt_cache_hit_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0) || 0))) || 0,
+        output: Number(u.completion_tokens || 0) || 0,
+      };
+      return { text, usage, provider, model };
+    } catch (e) {
+      lastErr = e;
+      log("llm.text.fallback", { provider, label: opts.label || "", message: e.message });
+    }
+  }
+  throw lastErr || new ApiError(502, "PROVIDER_ERROR", "所有代码模型调用均失败");
+}
+
+// ════════════ 纯代码动画课件（format: 3）：统一 DeepSeek-V4.1-Flash 编排 + 自由导演 Canvas ════════════
 
 const DEEPSEEK_VOICES = ["stella", "tide"];
 function resolveTtsChoice(rawVoice) {
@@ -1063,50 +1176,311 @@ function motionLessonToMarkdown(lesson, query) {
   return lines.join("\n");
 }
 
-async function generateMotionLessonStaged(query, persona, style, taskId, onProgress) {
+// 🔥 自由导演流水线（统一 DeepSeek-V4.1-Flash 编剧 + 并发手写每幕专属 Canvas 2D 电影代码 + VM 安全试演自修复）
+async function generateDirectorLessonStaged(query, persona, style, taskId, onProgress, opts = {}) {
   const report = (patch) => {
     try { onProgress && onProgress(patch); } catch (e) {}
   };
-  report({ status: "generating_outline", progress: 8 });
+  const flashModel = String(process.env.DEEPSEEK_MODEL || "deepseek-flash").trim();
+  const requestedVibe = MOTION_SCHEMA.VIBE_STYLES.includes(String(opts.vibeStyle || "").trim())
+    ? String(opts.vibeStyle).trim()
+    : null;
+
+  let webRes = { items: [], contextText: "", sources: [] };
+  if (opts.enableWebSearch !== false && WEB_SEARCH.hasDeepSeekSearchKey()) {
+    report({ status: "searching_web", progress: 5 });
+    try {
+      webRes = await WEB_SEARCH.searchWebFacts(query, { count: 6 });
+      log("motion.director.web_search", { taskId, hits: webRes.items.length });
+    } catch (e) {
+      log("motion.director.web_search_failed", { taskId, message: e.message });
+    }
+  }
+
+  report({ status: "generating_outline", progress: 12, webSourcesCount: webRes.sources.length, model: flashModel });
   const kbContext = await retrieveKnowledge(query, 3);
-  const outlinePrompt = MOTION_SCHEMA.buildMotionOutlinePrompt(query, persona, kbContext);
-  const { json: outlineJson, provider, model } = await llmJsonWithFallback({
+  const bpPrompt = MOTION_SCHEMA.buildDirectorBlueprintPrompt(query, persona, kbContext, {
+    vibeStyle: requestedVibe || "auto",
+    webContext: webRes.contextText,
+  });
+
+  let bpRes;
+  bpRes = await llmJsonWithFallback({
+    providerModels: { deepseek: flashModel },
+    enableThinking: false,
+    system: bpPrompt.system,
+    user: bpPrompt.user,
+    maxTokens: 4500,
+    temperature: 0.65,
+    timeoutMs: 90_000,
+    label: "Pro导演分镜蓝图",
+    jsonMode: true,
+  });
+  const { json: blueprint, usage: bpUsage, provider, model } = bpRes;
+  const tracker = createUsageTracker(model);
+  tracker.add(bpUsage, model);
+
+  const acts = Array.isArray(blueprint?.acts) ? blueprint.acts.slice(0, 4) : [];
+  if (!acts.length) throw new ApiError(502, "GENERATION_FAILED", "Pro 导演分镜蓝图生成为空");
+
+  const resolvedVibeStyle =
+    requestedVibe ||
+    (MOTION_SCHEMA.VIBE_STYLES.includes(String(blueprint?.vibeStyle || "").trim())
+      ? String(blueprint.vibeStyle).trim()
+      : "obsidian-gold");
+
+  const totalActs = acts.length;
+  const actsSummary = acts.map((a, ai) => `第${ai + 1}幕：${a.title} — ${String(a.visualBlueprint || "").slice(0, 50)}`).join("\n");
+  report({ status: "generating_pages", progress: 22, total: totalActs, done: 0, model, vibeStyle: resolvedVibeStyle });
+
+  const builtScenes = new Array(totalActs).fill(null);
+  let done = 0;
+
+  const runAct = async (act, idx) => {
+      const codePrompt = MOTION_SCHEMA.buildDirectorCanvasCodePrompt(act, idx, totalActs, {
+        query,
+        vibeStyle: resolvedVibeStyle,
+        outlineSummary: actsSummary,
+      });
+      let validCode = null;
+      let lastErr = "";
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const userPrompt =
+            attempt === 0
+              ? codePrompt.user
+              : `${codePrompt.user}\n\n【上一次代码试演未通过，请直接修复并重新输出完整代码】错误原因：${lastErr}`;
+          const { text, usage: actUsage } = await llmTextWithFallback({
+            preferredProvider: provider,
+            providerModels: { deepseek: flashModel },
+            enableThinking: false,
+            system: codePrompt.system,
+            user: userPrompt,
+            maxTokens: 3800,
+            temperature: attempt === 0 ? 0.5 : 0.3,
+            timeoutMs: 110_000,
+            label: `自由导演第${idx + 1}幕Canvas`,
+          });
+          tracker.add(actUsage, flashModel);
+          const check = CANVAS_SANDBOX.validateCanvasCode(text, {
+            beatCount: (act.beats || []).length || 3,
+            minDrawCalls: 10,
+          });
+          if (check.ok) {
+            validCode = check.code;
+            log("motion.director.canvas_ok", { taskId, idx, attempt, drawCalls: check.drawCalls, len: check.code.length });
+            break;
+          }
+          lastErr = check.error || "未知校验失败";
+          log("motion.director.canvas_retry", { taskId, idx, attempt, reason: lastErr });
+        } catch (e) {
+          lastErr = e.message;
+          log("motion.director.canvas_err", { taskId, idx, attempt, message: e.message });
+        }
+      }
+
+      const rawBeats = Array.isArray(act.beats) && act.beats.length
+        ? act.beats.slice(0, 4).map((b, bi) => ({
+            id: `s${idx + 1}-b${bi + 1}`,
+            narration: String(b?.narration || b?.text || "").trim(),
+            action: {
+              emphasis: Array.isArray(b?.emphasis) ? b.emphasis : undefined,
+              sfx: b?.sfx,
+            },
+          }))
+        : [{ id: `s${idx + 1}-b1`, narration: String(act.title || query).slice(0, 26), action: { sfx: "boom" } }];
+
+      if (validCode) {
+        builtScenes[idx] = {
+          id: `s${idx + 1}`,
+          template: "custom-canvas",
+          kicker: act.kicker || `0${idx + 1} · 演进`,
+          title: act.title || `第 ${idx + 1} 幕`,
+          transition: "fade",
+          props: {
+            era: act.era || "",
+            place: act.place || "",
+            source: act.source || "",
+            sourceZh: act.sourceZh || "",
+            ...(act.needImage && act.imagePrompt ? { imagePrompt: act.imagePrompt } : {}),
+            visualSummary: act.visualBlueprint || act.title || "",
+            code: validCode,
+          },
+          beats: rawBeats,
+        };
+      } else {
+        // 极端情况下优雅回退为高冲击力 kinetic 字幕幕，绝不白屏
+        builtScenes[idx] = {
+          id: `s${idx + 1}`,
+          template: "cinematic",
+          kicker: act.kicker || `0${idx + 1} · 演进`,
+          title: act.title || `第 ${idx + 1} 幕`,
+          transition: "fade",
+          props: {
+            era: act.era || "",
+            place: act.place || "",
+            source: act.source || "",
+            sourceZh: act.sourceZh || "",
+            ...(act.needImage && act.imagePrompt ? { imagePrompt: act.imagePrompt } : {}),
+            visual: {
+              kind: "kinetic",
+              kicker: act.title || query,
+              lines: rawBeats.map((b, bi) => ({
+                text: b.narration.slice(0, 22),
+                highlight: (b.action?.emphasis || [])[0] || undefined,
+                accent: bi === rawBeats.length - 1 ? "red" : "gold",
+              })),
+            },
+          },
+          beats: rawBeats,
+        };
+      }
+      done++;
+      report({ status: "generating_pages", progress: 22 + Math.round((done / totalActs) * 40), total: totalActs, done, model, vibeStyle: resolvedVibeStyle });
+  };
+  // 首幕预热 DeepSeek 前缀硬盘缓存，随后第 2~N 幕并发命中 30x 缓存优惠！
+  if (acts.length > 0) await runAct(acts[0], 0);
+  if (acts.length > 1) await Promise.all(acts.slice(1).map((act, i) => runAct(act, i + 1)));
+
+  // 第 5 幕：电影金色片名落幕 + 真实文献线索
+  const end = blueprint?.ending && typeof blueprint.ending === "object" ? blueprint.ending : {};
+  const refs = Array.isArray(end.references) && end.references.length
+    ? end.references
+    : webRes.sources.map((s) => (s.site ? `${s.title}（${s.site}）` : s.title)).slice(0, 5);
+  builtScenes.push({
+    id: `s${totalActs + 1}`,
+    template: "cinematic",
+    kicker: `0${totalActs + 1} · 落幕`,
+    title: String(end.title || query).slice(0, 20),
+    transition: "fade",
+    props: {
+      visual: {
+        kind: "title",
+        title: String(end.title || query).slice(0, 18),
+        latin: String(end.latin || "VIBE KNOWLEDGE FILM").slice(0, 48),
+        tagline: String(end.tagline || "看见表象之下的真实秩序").slice(0, 32),
+        credit: "栈知映 · Pro 导演",
+        references: refs,
+      },
+    },
+    beats: [{ id: `s${totalActs + 1}-b1`, narration: "", action: { reveal: 1, sfx: "chime" } }],
+  });
+
+  const { lesson, errors } = MOTION_SCHEMA.validateMotionLesson(
+    {
+      category: blueprint?.category || "深度精讲",
+      bgm: blueprint?.bgm,
+      vibeStyle: resolvedVibeStyle,
+      scenes: builtScenes.filter(Boolean),
+    },
+    { taskId, query, style, styleMode: "director", subject: opts.subject, grade: opts.grade, vibeStyle: resolvedVibeStyle, sources: webRes.sources },
+  );
+  const tokenUsage = tracker.summary();
+  log("motion.usage.summary", { taskId, styleMode: "director", ...tokenUsage });
+  if (errors.length) log("motion.director.schema_fixed", { taskId, count: errors.length, sample: errors.slice(0, 5) });
+  return { lesson, provider, model, tokenUsage };
+}
+
+async function generateMotionLessonStaged(query, persona, style, taskId, onProgress, styleMode = "cinematic", opts = {}) {
+  if (styleMode === "director") {
+    return generateDirectorLessonStaged(query, persona, style, taskId, onProgress, opts);
+  }
+  const report = (patch) => {
+    try { onProgress && onProgress(patch); } catch (e) {}
+  };
+  const maxScenes = styleMode === "cinematic" ? 6 : styleMode === "story" ? 5 : 4;
+  const chosenModel = String(process.env.DEEPSEEK_MODEL || "deepseek-flash").trim();
+  const requestedVibe = MOTION_SCHEMA.VIBE_STYLES.includes(String(opts.vibeStyle || "").trim())
+    ? String(opts.vibeStyle).trim()
+    : null;
+
+  let webRes = { items: [], contextText: "", sources: [] };
+  if (opts.enableWebSearch !== false && WEB_SEARCH.hasDeepSeekSearchKey()) {
+    report({ status: "searching_web", progress: 5 });
+    try {
+      webRes = await WEB_SEARCH.searchWebFacts(query, { count: 6 });
+      log("motion.web_search.ok", { taskId, hits: webRes.items.length, chars: webRes.contextText.length });
+    } catch (e) {
+      log("motion.web_search.failed", { taskId, message: e.message });
+    }
+  }
+
+  report({ status: "generating_outline", progress: 10, webSourcesCount: webRes.sources.length });
+  const kbContext = await retrieveKnowledge(query, 3);
+  const outlinePrompt = MOTION_SCHEMA.buildMotionOutlinePrompt(query, persona, kbContext, styleMode, {
+    vibeStyle: requestedVibe || "auto",
+    subject: opts.subject,
+    grade: opts.grade,
+    webContext: webRes.contextText,
+  });
+  const { json: outlineJson, usage: outlineUsage, provider, model } = await llmJsonWithFallback({
+    providerModels: { deepseek: chosenModel },
     system: outlinePrompt.system,
     user: outlinePrompt.user,
-    maxTokens: 1600,
+    maxTokens: 2200,
     temperature: 0.45,
     timeoutMs: 60_000,
     label: "动画大纲",
     jsonMode: true,
   });
+  const tracker = createUsageTracker(model);
+  tracker.add(outlineUsage, model);
   const rawOutline = Array.isArray(outlineJson?.scenes) ? outlineJson.scenes : [];
   if (!rawOutline.length) throw new ApiError(502, "GENERATION_FAILED", "动画课程大纲生成为空");
-  const outline = rawOutline.slice(0, 4).map((sc, i) => ({
-    kicker: String(sc.kicker || `${String(i + 1).padStart(2, "0")} · 核心阶段`).slice(0, 30),
-    title: String(sc.title || `第 ${i + 1} 幕`).slice(0, 48),
-    template: MOTION_SCHEMA.MOTION_TEMPLATES.includes(String(sc.template || "").trim())
-      ? String(sc.template).trim()
-      : i === 0 ? "title-hero" : i === 1 ? "flow-graph" : i === 2 ? "compare-cards" : "title-hero",
-    goal: String(sc.goal || sc.title || "").slice(0, 240),
-  }));
+  const subjectPool = opts.subject && MOTION_SCHEMA.SUBJECT_STYLES[opts.subject] ? MOTION_SCHEMA.SUBJECT_STYLES[opts.subject] : null;
+  const aiVibe = String(outlineJson?.vibeStyle || "").trim();
+  const resolvedVibeStyle = (styleMode === "story" || styleMode === "cinematic")
+    ? requestedVibe ||
+      (subjectPool && subjectPool.includes(aiVibe)
+        ? aiVibe
+        : !subjectPool && MOTION_SCHEMA.VIBE_STYLES.includes(aiVibe)
+          ? aiVibe
+          : subjectPool ? subjectPool[0] : styleMode === "story" ? "gufeng" : "obsidian-gold")
+    : undefined;
+  const outline = rawOutline.slice(0, maxScenes).map((sc, i) => {
+    const vk = String(sc.visualKind || sc.visual_kind || "").trim();
+    return {
+      kicker: String(sc.kicker || `${String(i + 1).padStart(2, "0")} · 核心阶段`).slice(0, 30),
+      chapterTag: String(sc.chapterTag || sc.kicker || `0${i + 1} · 章节`).slice(0, 24),
+      title: String(sc.title || `第 ${i + 1} 幕`).slice(0, 48),
+      template: styleMode === "story"
+        ? "story-stage"
+        : styleMode === "cinematic"
+          ? "cinematic"
+          : MOTION_SCHEMA.MOTION_TEMPLATES.includes(String(sc.template || "").trim())
+            ? String(sc.template).trim()
+            : i === 0 ? "title-hero" : i === 1 ? "flow-graph" : i === 2 ? "compare-cards" : "title-hero",
+      world: String(sc.world || "gate-crowd").trim(),
+      propLabel: String(sc.propLabel || "").slice(0, 18),
+      visualKind: vk,
+      needImage: Boolean(sc.needImage ?? sc.need_image) || vk === "hero-art",
+      goal: String(sc.goal || sc.title || "").slice(0, 240),
+    };
+  });
 
   const total = outline.length;
-  report({ status: "generating_pages", progress: 18, total, done: 0, model });
+  report({ status: "generating_pages", progress: 18, total, done: 0, model, vibeStyle: resolvedVibeStyle });
 
   const rawScenes = new Array(total).fill(null);
   let done = 0;
-  await Promise.all(
-    outline.map(async (item, idx) => {
+  const outlineSummary = outline.map((o, oi) => `第${oi + 1}幕(${o.visualKind || o.template})：${o.title} — ${o.goal}`).join("\n");
+  const runScene = async (item, idx) => {
       const prompt = MOTION_SCHEMA.buildMotionScenePrompt(item, idx, total, {
         query,
         persona,
         kbContext,
+        webContext: webRes.contextText,
+        vibeStyle: resolvedVibeStyle,
+        subject: opts.subject,
+        grade: opts.grade,
+        outlineSummary,
       });
       let sceneObj = null;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          const { json } = await llmJsonWithFallback({
+          const { json, usage: scUsage } = await llmJsonWithFallback({
             preferredProvider: provider,
+            providerModels: { deepseek: chosenModel },
             system: prompt.system,
             user: attempt === 0 ? prompt.user : prompt.user + "\n\n【注意】上一次输出未通过校验，请严格按照 JSON 结构返回合法单幕对象。",
             maxTokens: 2400,
@@ -1115,7 +1489,10 @@ async function generateMotionLessonStaged(query, persona, style, taskId, onProgr
             label: `动画第${idx + 1}幕`,
             jsonMode: true,
           });
+          tracker.add(scUsage, chosenModel);
           const candidate = Array.isArray(json?.scenes) ? json.scenes[0] : json;
+          if (candidate && styleMode === "cinematic") candidate.template = "cinematic";
+          if (candidate && styleMode === "story") candidate.template = "story-stage";
           const validated = MOTION_SCHEMA.validateMotionScene(candidate, idx);
           if (validated.scene) {
             sceneObj = validated.scene;
@@ -1127,29 +1504,92 @@ async function generateMotionLessonStaged(query, persona, style, taskId, onProgr
       }
       if (!sceneObj) {
         sceneObj = MOTION_SCHEMA.validateMotionScene(
-          {
-            id: `s${idx + 1}`,
-            template: "title-hero",
-            kicker: item.kicker,
-            title: item.title,
-            props: { headline: item.title, subheadline: item.goal || query, tags: [{ label: "核心要点", detail: item.goal || query }] },
-            beats: [{ id: `s${idx + 1}-b1`, narration: item.goal || `来看这一幕的核心内容：${item.title}。`, action: { revealCount: 1 } }],
-          },
+          styleMode === "cinematic"
+            ? {
+                id: `s${idx + 1}`,
+                template: "cinematic",
+                kicker: item.kicker,
+                title: item.title,
+                props: {
+                  era: `第 ${idx + 1} 幕`,
+                  place: query.slice(0, 16),
+                  visual: idx === total - 1
+                    ? { kind: "title", title: query.slice(0, 14), tagline: item.goal.slice(0, 28) || "看见背后的秩序" }
+                    : { kind: "bignumber", value: `0${idx + 1}`, label: item.title, sub: item.goal.slice(0, 32) },
+                },
+                beats: [{ id: `s${idx + 1}-b1`, narration: idx === total - 1 ? "" : (item.goal.slice(0, 26) || item.title) }],
+              }
+            : {
+                id: `s${idx + 1}`,
+                template: "title-hero",
+                kicker: item.kicker,
+                title: item.title,
+                props: { headline: item.title, subheadline: item.goal || query, tags: [{ label: "核心要点", detail: item.goal || query }] },
+                beats: [{ id: `s${idx + 1}-b1`, narration: item.goal || `来看这一幕的核心内容：${item.title}。`, action: { revealCount: 1 } }],
+              },
           idx,
         ).scene;
       }
       rawScenes[idx] = sceneObj;
       done++;
-      report({ status: "generating_pages", progress: 18 + Math.round((done / total) * 40), total, done, model });
+      report({ status: "generating_pages", progress: 16 + Math.round((done / total) * 38), total, done, model });
+  };
+  // 首幕预热 DeepSeek 硬盘前缀缓存，随后第 2~N 幕并发命中 30x-50x 缓存优惠！
+  if (outline.length > 0) await runScene(outline[0], 0);
+  if (outline.length > 1) await Promise.all(outline.slice(1).map((item, i) => runScene(item, i + 1)));
+
+  const { lesson, errors } = MOTION_SCHEMA.validateMotionLesson(
+    { category: outlineJson?.category || "AI 精讲", bgm: outlineJson?.bgm, vibeStyle: resolvedVibeStyle, scenes: rawScenes.filter(Boolean) },
+    { taskId, query, style, styleMode, subject: opts.subject, grade: opts.grade, vibeStyle: resolvedVibeStyle, sources: webRes.sources },
+  );
+  const tokenUsage = tracker.summary();
+  log("motion.usage.summary", { taskId, styleMode, ...tokenUsage });
+  if (errors.length) log("motion.schema_fixed", { taskId, count: errors.length, sample: errors.slice(0, 5) });
+  return { lesson, provider, model, tokenUsage };
+}
+
+// ── 阿里云百炼 Qwen-Image 3.0 电影感场景氛围配图（最多并发绘制 3 幕，单张失败自动回退纯黑金程序化舞台）──
+async function generateMotionSceneImages(taskId, lesson, onProgress) {
+  if (!QWEN_IMAGE.hasQwenImageKey()) return { total: 0, done: 0, failed: 0 };
+  const candidates = [];
+  (lesson.scenes || []).forEach((sc, si) => {
+    const prompt = sc?.props?.imagePrompt;
+    if (prompt && !sc.props.imageUrl) {
+      const priority = sc?.props?.visual?.kind === "hero-art" ? 0 : si === 0 ? 1 : 2;
+      candidates.push({ si, prompt, priority });
+    }
+  });
+  candidates.sort((a, b) => a.priority - b.priority || a.si - b.si);
+  const jobs = candidates.slice(0, 3);
+  if (!jobs.length) return { total: 0, done: 0, failed: 0 };
+
+  const imgDir = path.join(STORAGE_DIR, "images");
+  await fs.mkdir(imgDir, { recursive: true });
+  const batchId = Date.now().toString(36);
+  const vibeStyle = lesson.vibeStyle || "obsidian-gold";
+  let done = 0;
+  let failed = 0;
+  try { onProgress && onProgress({ done: 0, total: jobs.length }); } catch (e) {}
+
+  await Promise.all(
+    jobs.map(async (job) => {
+      try {
+        const res = await QWEN_IMAGE.generateQwenImage(job.prompt, { vibeStyle });
+        const file = path.join("images", `mi-${String(taskId).slice(0, 8)}-${batchId}-s${job.si}.${res.ext}`);
+        await fs.writeFile(path.join(STORAGE_DIR, file), res.buf);
+        lesson.scenes[job.si].props.imageUrl = publicAsset(file);
+        log("motion.image.scene_ok", { taskId, si: job.si, model: res.model, bytes: res.buf.length });
+      } catch (e) {
+        failed++;
+        log("motion.image.scene_failed", { taskId, si: job.si, message: e.message });
+      }
+      done++;
+      try { onProgress && onProgress({ done, total: jobs.length }); } catch (e) {}
     }),
   );
 
-  const { lesson, errors } = MOTION_SCHEMA.validateMotionLesson(
-    { category: outlineJson?.category || "AI 精讲", scenes: rawScenes.filter(Boolean) },
-    { taskId, query, style },
-  );
-  if (errors.length) log("motion.schema_fixed", { taskId, count: errors.length, sample: errors.slice(0, 5) });
-  return { lesson, provider, model };
+  log("motion.image.complete", { taskId, total: jobs.length, done, failed });
+  return { total: jobs.length, done, failed };
 }
 
 // ── DeepSeek 官方 TTS（POST /v1/tools/tts → 标准 WAV，自动修正流式头并计算精确毫秒时长）──
@@ -1187,7 +1627,11 @@ async function deepseekTtsWav(text, voice) {
 async function createMotionCoursewareTTS(taskId, lesson, rawVoice, onProgress) {
   const jobs = [];
   (lesson.scenes || []).forEach((sc, si) => {
-    (sc.beats || []).forEach((b, bi) => jobs.push({ si, bi, text: b.narration }));
+    (sc.beats || []).forEach((b, bi) => {
+      if (String(b.narration || "").trim()) {
+        jobs.push({ si, bi, text: b.narration, speaker: b.speaker || b.action?.speaker || null });
+      }
+    });
   });
   if (!jobs.length) return { provider: "none", total: 0, failed: 0 };
 
@@ -1215,7 +1659,12 @@ async function createMotionCoursewareTTS(taskId, lesson, rawVoice, onProgress) {
         const k = cursor++;
         const job = jobs[k];
         try {
-          const edgeRes = await EDGE_TTS.synthesizeEdgeTts(job.text, { voice: choice.voice });
+          const beatVoice = job.speaker === "kohai"
+            ? "zh-CN-YunxiNeural"
+            : job.speaker === "senpai"
+              ? "zh-CN-XiaoxiaoNeural"
+              : choice.voice;
+          const edgeRes = await EDGE_TTS.synthesizeEdgeTts(job.text, { voice: beatVoice });
           const file = path.join("audio", `mv-${String(taskId).slice(0, 8)}-${batchId}-s${job.si}-b${job.bi}.mp3`);
           await fs.writeFile(path.join(STORAGE_DIR, file), edgeRes.buf);
           out[`${job.si}-${job.bi}`] = {
@@ -1244,7 +1693,8 @@ async function createMotionCoursewareTTS(taskId, lesson, rawVoice, onProgress) {
           let wavResult = null;
           for (let attempt = 1; attempt <= 4; attempt++) {
             try {
-              wavResult = await deepseekTtsWav(job.text, choice.voice);
+              const beatDsVoice = job.speaker === "kohai" ? "tide" : job.speaker === "senpai" ? "stella" : choice.voice;
+              wavResult = await deepseekTtsWav(job.text, beatDsVoice);
               break;
             } catch (err) {
               if (attempt < 4 && /429|502|503|rate|timeout/i.test(String(err.message))) {
@@ -1767,7 +2217,19 @@ async function api(req, res, url, id) {
     return send(
       res,
       200,
-      { status: "ok", service: "ai-learning-studio", time: now() },
+      {
+        status: "ok",
+        service: "ai-learning-studio",
+        engineVersion: "vibe-5.0",
+        capabilities: {
+          format: 3,
+          directorPro: true,
+          vibeStyles: MOTION_SCHEMA.VIBE_STYLES,
+          webSearch: WEB_SEARCH.hasDeepSeekSearchKey(),
+          qwenImage: QWEN_IMAGE.hasQwenImageKey(),
+        },
+        time: now(),
+      },
       id,
     );
   auth(req);
@@ -1827,7 +2289,25 @@ async function api(req, res, url, id) {
       typeof input.style === "string" && input.style.trim()
         ? input.style.trim().slice(0, 32)
         : "深色科技";
-    const voice = normalizeDeepSeekVoice(input.voice);
+    const rawStyleMode = String(input.styleMode || input.style_mode || "story").trim().toLowerCase();
+    const styleMode = ["story", "director", "cinematic", "anime", "tech"].includes(rawStyleMode) ? rawStyleMode : "story";
+    const rawSubject = String(input.subject || "").trim().toLowerCase();
+    const subject = MOTION_SCHEMA.K12_SUBJECTS.includes(rawSubject) ? rawSubject : "chinese";
+    const rawGrade = String(input.grade || "").trim().toLowerCase();
+    const grade = MOTION_SCHEMA.K12_GRADES.includes(rawGrade) ? rawGrade : "primary";
+    const rawVibeStyle = String(input.vibeStyle || input.vibe_style || "auto").trim();
+    const vibeStyle = MOTION_SCHEMA.VIBE_STYLES.includes(rawVibeStyle) ? rawVibeStyle : "auto";
+    const enableImages = input.enableImages !== false && input.enable_images !== false;
+    const enableWebSearch = input.enableWebSearch !== false && input.enable_web_search !== false;
+    const explicitVoice = typeof input.voice === "string" && input.voice.trim() ? input.voice.trim() : "";
+    const defaultSubjectVoice = subject === "math" ? "zh-CN-YunxiNeural" : "zh-CN-XiaoxiaoNeural";
+    let voice = explicitVoice
+      ? normalizeDeepSeekVoice(explicitVoice)
+      : defaultSubjectVoice;
+    // 语文科目铁律：必须带人声旁白解说（即使误传 none 也自动回退为微软免费人声）
+    if (subject === "chinese" && voice === "none") {
+      voice = "zh-CN-XiaoxiaoNeural";
+    }
 
     if (input.source === "watch-page" && input.force !== true) {
       const reusable = store.data.coursewareTasks
@@ -1858,6 +2338,9 @@ async function api(req, res, url, id) {
       format: 3,
       query: text,
       style,
+      styleMode,
+      vibeStyle,
+      webSourcesCount: 0,
       voice,
       pages: [],
       lesson: null,
@@ -1866,6 +2349,8 @@ async function api(req, res, url, id) {
       progress: 0,
       pagesTotal: 0,
       pagesDone: 0,
+      imagesTotal: 0,
+      imagesDone: 0,
       ttsTotal: 0,
       ttsDone: 0,
       createdAt: now(),
@@ -1879,30 +2364,56 @@ async function api(req, res, url, id) {
     });
     setImmediate(async () => {
       try {
-        const { lesson, model } = await generateMotionLessonStaged(text, persona, style, taskId, (p) => {
+        const { lesson, model, tokenUsage } = await generateMotionLessonStaged(text, persona, style, taskId, (p) => {
           store
             .update("coursewareTasks", taskId, {
               status: p.status,
               progress: p.progress,
               ...(p.model ? { model: p.model } : {}),
+              ...(p.vibeStyle ? { vibeStyle: p.vibeStyle } : {}),
+              ...(p.webSourcesCount != null ? { webSourcesCount: p.webSourcesCount } : {}),
               ...(p.total ? { pagesTotal: p.total, pagesDone: p.done ?? 0 } : {}),
             })
             .catch(() => {});
-        });
+        }, styleMode, { vibeStyle, subject, grade, enableWebSearch });
+        const hasImageJobs = enableImages && QWEN_IMAGE.hasQwenImageKey() && (lesson.scenes || []).some((s) => s?.props?.imagePrompt && !s?.props?.imageUrl);
+        if (hasImageJobs) {
+          const imgTotal = (lesson.scenes || []).filter((s) => s?.props?.imagePrompt && !s?.props?.imageUrl).slice(0, 3).length;
+          await store.update("coursewareTasks", taskId, {
+            lesson,
+            pages: buildMotionPagesMirror(lesson),
+            model,
+            imagesTotal: imgTotal,
+            imagesDone: 0,
+            progress: 56,
+            status: "generating_images",
+          });
+          await generateMotionSceneImages(taskId, lesson, (im) => {
+            store
+              .update("coursewareTasks", taskId, {
+                imagesTotal: im.total,
+                imagesDone: im.done,
+                progress: 56 + Math.round((im.done / Math.max(im.total, 1)) * (voice === "none" ? 40 : 22)),
+              })
+              .catch(() => {});
+          });
+        }
         const pages = buildMotionPagesMirror(lesson);
+        const ttsBaseProgress = hasImageJobs ? 78 : 62;
         await store.update("coursewareTasks", taskId, {
           lesson,
           pages,
           model,
-          progress: 62,
-          status: "generating_tts",
+          ...(tokenUsage ? { tokenUsage } : {}),
+          progress: voice === "none" ? 96 : ttsBaseProgress,
+          status: voice === "none" ? "generating_images" : "generating_tts",
         });
         await createMotionCoursewareTTS(taskId, lesson, voice, (t) => {
           store
             .update("coursewareTasks", taskId, {
               ttsTotal: t.total,
               ttsDone: t.done,
-              progress: 62 + Math.round((t.done / Math.max(t.total, 1)) * 38),
+              progress: ttsBaseProgress + Math.round((t.done / Math.max(t.total, 1)) * (100 - ttsBaseProgress)),
             })
             .catch(() => {});
         });
@@ -1935,12 +2446,18 @@ async function api(req, res, url, id) {
             pages: cwTask.pages || [],
             voice: cwTask.voice || "",
             style: cwTask.style || "",
+            style_mode: cwTask.styleMode || "",
+            vibe_style: cwTask.vibeStyle || "",
+            web_sources_count: cwTask.webSourcesCount || 0,
             query: cwTask.query,
             progress: cwTask.progress || 0,
             pages_total: cwTask.pagesTotal || 0,
             pages_done: cwTask.pagesDone || 0,
+            images_total: cwTask.imagesTotal || 0,
+            images_done: cwTask.imagesDone || 0,
             tts_total: cwTask.ttsTotal || 0,
             tts_done: cwTask.ttsDone || 0,
+            ...(cwTask.tokenUsage ? { token_usage: cwTask.tokenUsage } : {}),
             ...(cwTask.error ? { error: cwTask.error } : {}),
           },
           requestId: id,
@@ -1989,6 +2506,70 @@ async function api(req, res, url, id) {
       }
     });
     return send(res, 202, { data: { task_id: taskId, voice, status: "generating_tts" }, requestId: id }, id);
+  }
+  // ── 浏览器端导出真 MP4 落盘接口：保存到当前项目 exports/ 文件夹 ──
+  if (route === "/motion/export" && req.method === "POST") {
+    const MAX_MP4_BYTES = 160 * 1024 * 1024; // 160MB 上限
+    const chunks = [];
+    let totalBytes = 0;
+    for await (const chunk of req) {
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_MP4_BYTES) {
+        throw new ApiError(413, "PAYLOAD_TOO_LARGE", "MP4 文件超过 160MB 限制");
+      }
+      chunks.push(chunk);
+    }
+    const buf = Buffer.concat(chunks, totalBytes);
+    if (buf.length < 32 || buf.subarray(4, 8).toString("ascii") !== "ftyp") {
+      throw new ApiError(400, "INVALID_INPUT", "上传内容不是有效的 MP4 视频文件");
+    }
+    const rawName = path.basename(String(url.searchParams.get("filename") || "video.mp4").replace(/\\/g, "/"));
+    const stem = rawName
+      .replace(/\.mp4$/i, "")
+      .replace(/[\\/:*?"<>|\x00-\x1f]+/g, "_")
+      .replace(/\.+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .trim()
+      .slice(0, 48) || "stackknow-video";
+    const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+    const safeFilename = `${stem}-${stamp}.mp4`;
+    await fs.mkdir(EXPORTS_DIR, { recursive: true });
+    const fullPath = path.join(EXPORTS_DIR, safeFilename);
+    await fs.writeFile(fullPath, buf);
+    log("motion.export.saved", { filename: safeFilename, bytes: buf.length });
+    return send(
+      res,
+      201,
+      {
+        data: {
+          filename: safeFilename,
+          relativePath: `exports/${safeFilename}`,
+          absolutePath: fullPath,
+          sizeBytes: buf.length,
+        },
+        requestId: id,
+      },
+      id,
+    );
+  }
+  if (route === "/motion/exports" && req.method === "GET") {
+    await fs.mkdir(EXPORTS_DIR, { recursive: true });
+    const entries = await fs.readdir(EXPORTS_DIR, { withFileTypes: true });
+    const items = [];
+    for (const ent of entries) {
+      if (!ent.isFile() || !/\.mp4$/i.test(ent.name)) continue;
+      const st = await fs.stat(path.join(EXPORTS_DIR, ent.name)).catch(() => null);
+      if (st) {
+        items.push({
+          filename: ent.name,
+          relativePath: `exports/${ent.name}`,
+          sizeBytes: st.size,
+          updatedAt: st.mtime.toISOString(),
+        });
+      }
+    }
+    items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return send(res, 200, { data: { dir: EXPORTS_DIR, items }, requestId: id }, id);
   }
   // ── 历史已生成动画课程列表（供首页、播放页与 /motion-stage 随时找回）──
   if (route === "/motion/history" && req.method === "GET") {
