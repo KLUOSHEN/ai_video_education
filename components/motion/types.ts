@@ -175,6 +175,8 @@ export interface BeatAction {
   blurBg?: boolean;
   /** story-stage: tiny scholarly source footnote printed right below subtitle */
   citation?: string;
+  /** story-stage / english: hint TTS voice language for this beat */
+  speakLang?: "zh" | "en";
 }
 
 export interface MotionBeat {
@@ -614,14 +616,75 @@ export type StoryBeatVisual =
       series?: string;
       title: string;
       subtitle?: string;
+    }
+  | {
+      kind: "visual-counter";
+      headline: string;
+      sub?: string;
+      groups: Array<{ sprite: string; label: string; count: number; badge?: string }>;
+      actionEffect?: "none" | "lift-legs" | "group" | "cross-out" | "split";
+      equation?: string;
+      callout?: string;
+    }
+  | {
+      kind: "math-lab";
+      mode: "balance" | "number-line" | "steps";
+      headline: string;
+      sub?: string;
+      steps?: Array<{ expr: string; note?: string; highlight?: boolean }>;
+      leftLabel?: string;
+      leftValue?: string;
+      rightLabel?: string;
+      rightValue?: string;
+      tilt?: number;
+      answer?: string;
+      sprite?: string;
+    }
+  | {
+      kind: "poem-recite";
+      title: string;
+      author?: string;
+      lines: string[];
+      highlightLine?: number;
+      focusChar?: { char: string; pinyin: string; meaning: string };
+      sprite?: string;
+      imageUrl?: string;
+      assetQuery?: string;
+    }
+  | {
+      kind: "phonics-blend";
+      word: string;
+      phonetic?: string;
+      meaning: string;
+      parts: string[];
+      exampleSentence?: string;
+      exampleZh?: string;
+      sprite?: string;
+      imageUrl?: string;
+      assetQuery?: string;
+      repeatHint?: string;
+    }
+  | {
+      kind: "story-picture";
+      kicker?: string;
+      headline: string;
+      caption?: string;
+      sprite?: string;
+      secondarySprite?: string;
+      sceneAction?: "idle" | "sail-arrows" | "hop" | "lift-legs" | "sparkle";
+      imageUrl?: string;
+      assetQuery?: string;
+      badges?: string[];
     };
 
 export interface StoryStageProps {
   world: StoryWorldId;
   chapterTag?: string;
-  /** Optional Qwen-Image 3.0 background image blended gently into the world */
+  /** Optional Qwen-Image 3.0 or Visual-RAG background image blended gently into the world */
   imageUrl?: string;
   imagePrompt?: string;
+  /** Optional visual RAG search query for scene-level illustration */
+  assetQuery?: string;
   /** Optional prop highlight inside world (e.g. "pole" 7m wooden beam) */
   propLabel?: string;
 }

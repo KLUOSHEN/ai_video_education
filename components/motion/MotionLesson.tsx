@@ -106,15 +106,23 @@ export const MotionLesson: React.FC<MotionLessonProps> = ({
     const fadeIn = Math.max(15, Math.round(fps * 1.4));
     const fadeOut = Math.max(20, Math.round(fps * 2.2));
     const total = timeline.totalFrames;
+    const ramp = 10;
     return (f: number) => {
       const envIn = Math.min(1, f / fadeIn);
       const envOut = Math.min(1, Math.max(0, (total - f) / fadeOut));
       let duck = 1;
       for (let i = 0; i < voicedSpans.length; i++) {
         const [s, e] = voicedSpans[i];
-        if (f >= s - 6 && f <= e + 6) {
-          duck = 0.38;
-          break;
+        if (f >= s - ramp && f <= e + ramp) {
+          let spanDuck = 0.38;
+          if (f < s) {
+            const p = (f - (s - ramp)) / ramp;
+            spanDuck = 1 - 0.62 * Math.max(0, Math.min(1, p));
+          } else if (f > e) {
+            const p = (f - e) / ramp;
+            spanDuck = 0.38 + 0.62 * Math.max(0, Math.min(1, p));
+          }
+          duck = Math.min(duck, spanDuck);
         }
       }
       return bgmBaseVolume * envIn * envOut * duck;

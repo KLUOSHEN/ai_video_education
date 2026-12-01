@@ -17,7 +17,7 @@ import {
 } from "./types";
 import { getStylesForSubject, SUBJECT_META, VIBE_STYLES } from "./vibeStyles";
 
-const SPEEDS = [0.75, 1, 1.25, 1.5];
+const SPEEDS = [0.75, 1, 1.25, 1.5, 2, 3];
 const BGM_OPTIONS: Array<{ id: "auto" | BgmMood | "off"; label: string }> = [
   { id: "auto", label: "随画风自动" },
   { id: "guzheng", label: "东方古筝（语文）" },
@@ -33,6 +33,7 @@ const VOICES = [
   { id: "zh-CN-YunxiNeural", label: "云希 · 活力少年（微软免费 ¥0）" },
   { id: "zh-CN-YunjianNeural", label: "云健 · 故事男声（微软免费 ¥0）" },
   { id: "zh-CN-XiaoyiNeural", label: "晓伊 · 柔和女声（微软免费 ¥0）" },
+  { id: "en-US-AnaNeural", label: "Ana · 英语童声（英语课自动双语混配 ¥0）" },
   { id: "none", label: "无旁白 · 纯 BGM + 音效（语文不可选）" },
   { id: "stella", label: "海星 · 女声（DeepSeek 付费备用）" },
   { id: "tide", label: "暗潮 · 男声（DeepSeek 付费备用）" },
@@ -58,10 +59,10 @@ interface HistoryLessonItem {
 }
 
 const FEATURED_DEMO_IDS = [
-  "demo-story-shangyang",
+  "demo-chinese-caochuan",
   "demo-math-chicken-rabbit",
   "demo-english-phonics",
-  "demo-cinematic-luck",
+  "demo-story-shangyang",
 ];
 
 export const MotionStageClient: React.FC = () => {
@@ -114,6 +115,7 @@ export const MotionStageClient: React.FC = () => {
   const [tokenUsage, setTokenUsage] = useState<TokenUsageInfo | null>(null);
   const [historyItems, setHistoryItems] = useState<HistoryLessonItem[]>([]);
   const [staleServerWarn, setStaleServerWarn] = useState(false);
+  const [assetBankStats, setAssetBankStats] = useState<{ seedSprites: number; cachedImages: number } | null>(null);
 
   const playerRef = useRef<PlayerRef>(null);
   const bgmFileRef = useRef<HTMLInputElement | null>(null);
@@ -140,7 +142,13 @@ export const MotionStageClient: React.FC = () => {
       fetch("/api/v1/health", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .then((h) => {
-          if (h && h.engineVersion !== "vibe-5.0") setStaleServerWarn(true);
+          if (h && h.engineVersion !== "vibe-6.0") setStaleServerWarn(true);
+        })
+        .catch(() => {});
+      fetch("/api/v1/assets/stats", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((p) => {
+          if (p?.data) setAssetBankStats(p.data);
         })
         .catch(() => {});
     }
@@ -512,6 +520,22 @@ export const MotionStageClient: React.FC = () => {
             )}
             {activeModel && (
               <span style={{ fontSize: 11, color: "#94A3B8" }}>{activeModel}</span>
+            )}
+            {assetBankStats && (
+              <span
+                title="内置动画矢量精灵 + 开源/本地自成长图像库（RAG 零成本优先复用）"
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  padding: "3px 9px",
+                  borderRadius: 999,
+                  background: "rgba(56, 189, 248, 0.12)",
+                  border: "1px solid rgba(56, 189, 248, 0.32)",
+                  color: "#7DD3FC",
+                }}
+              >
+                🖼️ 视觉素材库：{assetBankStats.seedSprites} 精灵 + {assetBankStats.cachedImages} 缓存图
+              </span>
             )}
           </div>
 
@@ -961,13 +985,13 @@ export const MotionStageClient: React.FC = () => {
                   {featuredDemos.map((item) => {
                     const active = !activeTaskId && lesson.id === item.id;
                     const label =
-                      item.id === "demo-story-shangyang"
-                        ? "📖 语文·商鞅立木"
+                      item.id === "demo-chinese-caochuan"
+                        ? "📖 语文·草船借箭"
                         : item.id === "demo-math-chicken-rabbit"
                           ? "🔢 数学·鸡兔同笼"
                           : item.id === "demo-english-phonics"
                             ? "🔤 英语·水果启蒙"
-                            : "🎬 运气的形状";
+                            : "🏯 商鞅立木";
                     return (
                       <button
                         key={item.id}

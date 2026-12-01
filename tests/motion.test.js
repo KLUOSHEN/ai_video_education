@@ -657,6 +657,23 @@ test("POST /api/v1/motion/generate 创建 format:3 任务并可由 status 查询
       body: Buffer.from("not-an-mp4-file-at-all-123456789012345"),
     });
     assert.equal(badExp.status, 400);
+
+    // 验证 /health 版本号与视觉素材库 API
+    const healthRes = await fetch(`${baseUrl}/api/v1/health`);
+    assert.equal(healthRes.status, 200);
+    const healthJson = await healthRes.json();
+    assert.equal(healthJson.engineVersion, "vibe-6.0");
+    assert.equal(healthJson.capabilities.visualAssetRag, true);
+
+    const statsRes = await fetch(`${baseUrl}/api/v1/assets/stats`);
+    assert.equal(statsRes.status, 200);
+    const statsJson = await statsRes.json();
+    assert.ok(statsJson.data.seedSprites >= 30);
+
+    const searchAssetRes = await fetch(`${baseUrl}/api/v1/assets/search?q=${encodeURIComponent("小鸡")}`);
+    assert.equal(searchAssetRes.status, 200);
+    const searchAssetJson = await searchAssetRes.json();
+    assert.ok(searchAssetJson.data.items.some((it) => it.sprite === "chicken"));
   } finally {
     await new Promise((resolve) => app.server.close(resolve));
     if (prevData === undefined) delete process.env.APP_DATA_DIR; else process.env.APP_DATA_DIR = prevData;
@@ -667,4 +684,193 @@ test("POST /api/v1/motion/generate 创建 format:3 任务并可由 status 查询
     delete require.cache[require.resolve("../server")];
     await fs.rm(tempRoot, { recursive: true, force: true });
   }
+});
+
+test("分科专属导演 Prompt 差异化 + 5种新视觉组件归一化 + 3层视觉素材 RAG 与英语童声", async () => {
+  const VISUAL_RAG = require("../visual-asset-rag");
+
+  // 1. 语/数/英 3 科 system prompt 明显分化，同科内 system 字节一致且 user 共享高比例前缀
+  const zhOut = MOTION_SCHEMA.buildMotionOutlinePrompt("草船借箭", "", "", "story", { subject: "chinese", grade: "primary" });
+  const mathOut = MOTION_SCHEMA.buildMotionOutlinePrompt("鸡兔同笼", "", "", "story", { subject: "math", grade: "primary" });
+  const enOut = MOTION_SCHEMA.buildMotionOutlinePrompt("Apple 苹果", "", "", "story", { subject: "english", grade: "kindergarten" });
+  assert.notEqual(zhOut.system, mathOut.system);
+  assert.notEqual(mathOut.system, enOut.system);
+  assert.ok(zhOut.system.includes("poem-recite") || zhOut.system.includes("田字格"));
+  assert.ok(mathOut.system.includes("visual-counter") && mathOut.system.includes("math-lab"));
+  assert.ok(enOut.system.includes("phonics-blend") && enOut.system.includes("speakLang"));
+
+  const mathCtx = {
+    query: "鸡兔同笼",
+    subject: "math",
+    grade: "primary",
+    vibeStyle: "rpg",
+    webContext: "鸡有2条腿，兔有4条腿，假设抬腿法可快速求解。",
+    outlineSummary: "第1幕：点数\n第2幕：抬腿",
+  };
+  const m0 = MOTION_SCHEMA.buildMotionScenePrompt({ template: "story-stage", world: "cosmos-grid", kicker: "01", title: "数脑袋", goal: "点名" }, 0, 5, mathCtx);
+  const m1 = MOTION_SCHEMA.buildMotionScenePrompt({ template: "story-stage", world: "cosmos-grid", kicker: "02", title: "抬前脚", goal: "假设法" }, 1, 5, mathCtx);
+  assert.equal(m0.system, m1.system);
+  assert.ok(m0.system.includes("visual-counter") && m0.system.includes("math-lab"));
+  let shared = 0;
+  while (shared < m0.user.length && m0.user[shared] === m1.user[shared]) shared++;
+  assert.ok(shared / m0.user.length > 0.5);
+
+  // 2. 5 种新 storyCard 与 speakLang 校验归一化（含数量钳制与 XSS URL 过滤）
+  const { lesson } = MOTION_SCHEMA.validateMotionLesson(
+    {
+      subject: "english",
+      grade: "kindergarten",
+      vibeStyle: "clay",
+      scenes: [
+        {
+          template: "story-stage",
+          title: "多模态卡片测试",
+          props: { world: "city-skyline", assetQuery: "cute apple cartoon" },
+          beats: [
+            {
+              narration: "数一数小鸡和小兔！",
+              action: {
+                storyCard: {
+                  kind: "visual-counter",
+                  headline: "计数测试",
+                  groups: [{ sprite: "chicken", label: "小鸡", count: 99 }],
+                  actionEffect: "lift-legs",
+                },
+              },
+            },
+            {
+              narration: "三步算出答案！",
+              action: {
+                storyCard: {
+                  kind: "math-lab",
+                  mode: "balance",
+                  headline: "天平",
+                  tilt: 5,
+                  steps: [{ expr: "1+1=2", highlight: true }],
+                },
+              },
+            },
+            {
+              narration: "认一认箭字！",
+              action: {
+                storyCard: {
+                  kind: "poem-recite",
+                  title: "草船借箭",
+                  lines: ["第一句", "第二句"],
+                  focusChar: { char: "箭", pinyin: "jiàn", meaning: "竹制羽箭" },
+                  imageUrl: "javascript:alert(1)",
+                },
+              },
+            },
+            {
+              narration: "Apple, I like red apples!",
+              action: {
+                speakLang: "en",
+                storyCard: {
+                  kind: "phonics-blend",
+                  word: "Apple",
+                  meaning: "苹果",
+                  parts: ["A", "pp", "le"],
+                  sprite: "apple",
+                },
+              },
+            },
+            {
+              narration: "故事场景展示",
+              action: {
+                storyCard: {
+                  kind: "story-picture",
+                  headline: "草船出发",
+                  sprite: "straw-boat",
+                  sceneAction: "sail-arrows",
+                  imageUrl: "/storage/visual-bank/test.png",
+                },
+              },
+            },
+          ],
+        },
+      ],
+    },
+    { query: "多模态测试", styleMode: "story", subject: "english", grade: "kindergarten" },
+  );
+  const beats = lesson.scenes[0].beats;
+  assert.equal(beats[0].action.storyCard.groups[0].count, 10);
+  assert.equal(beats[0].action.storyCard.actionEffect, "lift-legs");
+  assert.equal(beats[1].action.storyCard.tilt, 1);
+  assert.equal(beats[2].action.storyCard.imageUrl, undefined);
+  assert.equal(beats[2].action.storyCard.focusChar.char, "箭");
+  assert.equal(beats[3].action.speakLang, "en");
+  assert.equal(beats[3].action.storyCard.kind, "phonics-blend");
+  assert.equal(beats[4].action.storyCard.imageUrl, "/storage/visual-bank/test.png");
+
+  // 3. 视觉素材 RAG 离线匹配、自成长索引与课节补全
+  assert.ok(["chicken", "rabbit"].includes(VISUAL_RAG.matchBestSprite("鸡兔同笼")));
+  assert.equal(VISUAL_RAG.matchBestSprite("草船借箭"), "straw-boat");
+  assert.equal(VISUAL_RAG.matchBestSprite("Apple 红苹果"), "apple");
+
+  const tmpStorage = await fs.mkdtemp(path.join(os.tmpdir(), "ai-edu-vrag-"));
+  try {
+    await VISUAL_RAG.registerGeneratedAsset({
+      storageDir: tmpStorage,
+      query: "Three Kingdoms straw boat mist",
+      fileRelPath: "visual-bank/demo-boat.png",
+      subject: "chinese",
+      style: "ink-paper",
+    });
+    const hits = VISUAL_RAG.searchLocalAssets("straw boat", { storageDir: tmpStorage, onlyWithImage: true });
+    assert.equal(hits[0].url, "/storage/visual-bank/demo-boat.png");
+
+    const mockLesson = {
+      subject: "chinese",
+      vibeStyle: "ink-paper",
+      topic: "草船借箭",
+      scenes: [
+        {
+          props: { world: "gate-crowd" },
+          beats: [
+            {
+              narration: "大雾草船",
+              action: {
+                storyCard: {
+                  kind: "story-picture",
+                  headline: "大雾草船",
+                  assetQuery: "straw boat",
+                },
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const ragStats = await VISUAL_RAG.resolveLessonVisualAssets(mockLesson, {
+      storageDir: tmpStorage,
+      enableWebFetch: false,
+    });
+    assert.equal(mockLesson.scenes[0].beats[0].action.storyCard.sprite, "straw-boat");
+    assert.equal(mockLesson.scenes[0].beats[0].action.storyCard.imageUrl, "/storage/visual-bank/demo-boat.png");
+    assert.equal(ragStats.localHits, 1);
+  } finally {
+    await fs.rm(tmpStorage, { recursive: true, force: true });
+  }
+
+  // 4. Wikimedia 相关性过滤回归（拦截无关现代画作，保留精准主题插画）
+  assert.equal(
+    VISUAL_RAG.isWikimediaCandidateRelevant(
+      "ancient chinese courtyard pear tree children",
+      "Jose Escada, S Jeronimo 1978.jpg",
+      "",
+    ),
+    false,
+  );
+  assert.equal(
+    VISUAL_RAG.isWikimediaCandidateRelevant(
+      "pear tree illustration",
+      "Pear_tree_botanical_illustration.png",
+      "",
+    ),
+    true,
+  );
+
+  // 5. 免费英语童声已在 EDGE_VOICES 白名单中
+  assert.ok(EDGE_TTS.EDGE_VOICES.includes("en-US-AnaNeural"));
 });

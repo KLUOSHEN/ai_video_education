@@ -2,6 +2,8 @@
 
 import React from "react";
 import { AbsoluteFill, Easing, Img, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { deriveWordTimings } from "./primitives";
+import { StorySprite, type StorySpriteAction } from "./StorySprites";
 import type { ComputedBeatRange, StoryBeatVisual, StoryStageProps, StoryWorldId, VibeStyleId } from "./types";
 import { resolveVibeStyle, VibeBackdrop, type VibeStyleSpec } from "./vibeStyles";
 
@@ -354,11 +356,12 @@ const SilhouetteWorld: React.FC<{
 
 // ═════════════════════════════ 9 Beat Narrative Modules (Style-Aware across all 15 K12 styles!) ═════════════════════════════
 
-const StoryBeatOverlay: React.FC<{ card: StoryBeatVisual; beatFrame: number; fps: number; spec: VibeStyleSpec }> = ({
+const StoryBeatOverlay: React.FC<{ card: StoryBeatVisual; beatFrame: number; fps: number; spec: VibeStyleSpec; globalFrame: number }> = ({
   card,
   beatFrame,
   fps,
   spec,
+  globalFrame,
 }) => {
   const sp = spring({ frame: beatFrame, fps, config: { damping: 16, stiffness: 95 } });
   const isPlayful = ["clay", "variety", "memphis", "farm", "journal", "sketch"].includes(spec.id);
@@ -823,7 +826,605 @@ const StoryBeatOverlay: React.FC<{ card: StoryBeatVisual; beatFrame: number; fps
     );
   }
 
-  // 9. 章节黑幕/风格落幕片名卡
+  // 9. 实物计数与魔法操作动画（数学专属：鸡兔同笼/凑十/分组/划掉）
+  if (card.kind === "visual-counter") {
+    const groups = card.groups || [];
+    const effect = card.actionEffect || "none";
+    const effectP = prog(beatFrame, 12, 16);
+    const cardTextInk = spec.id === "cards" ? "#1E1B17" : ink;
+    const cardTextMuted = spec.id === "cards" ? "#5A5248" : muted;
+    return (
+      <AbsoluteFill style={{ padding: "88px 110px 180px" }}>
+        <div style={{ textAlign: "center", opacity: sp }}>
+          <div style={{ fontFamily: dispFont, fontSize: 54, fontWeight: 900, color: accentA, letterSpacing: 3, textShadow: varietyOutline }}>
+            {card.headline}
+          </div>
+          {card.sub && (
+            <div style={{ fontFamily: bodyFont, fontSize: 26, fontWeight: 600, color: ink, opacity: 0.88, marginTop: 6 }}>
+              {card.sub}
+            </div>
+          )}
+        </div>
+
+        <div
+          style={{
+            marginTop: 28,
+            display: "flex",
+            gap: 28,
+            justifyContent: "center",
+            alignItems: "stretch",
+            flex: 1,
+          }}
+        >
+          {groups.map((grp, gi) => {
+            const itemsCount = Math.max(1, Math.min(10, grp.count));
+            const cols = itemsCount > 5 ? 5 : itemsCount;
+            const spriteSize = itemsCount > 6 ? 86 : 104;
+            const spriteAction: StorySpriteAction =
+              effect === "lift-legs"
+                ? "lift-legs"
+                : effect === "cross-out" && gi === 1
+                  ? "cross-out"
+                  : effect === "group"
+                    ? "hop"
+                    : "idle";
+            return (
+              <div
+                key={gi}
+                style={{
+                  flex: 1,
+                  maxWidth: groups.length === 1 ? 1120 : 620,
+                  padding: "22px 26px",
+                  borderRadius: cardRadius,
+                  background: cardBg,
+                  border: effect === "group" ? `3px dashed ${accentA}` : cardBorder,
+                  boxShadow: cardShadow,
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  opacity: prog(beatFrame, gi * 5, 14),
+                }}
+              >
+                <div style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span style={{ fontFamily: dispFont, fontSize: 32, fontWeight: 800, color: cardTextInk }}>
+                    {grp.label} × {itemsCount}
+                  </span>
+                  {grp.badge && (
+                    <span
+                      style={{
+                        padding: "5px 14px",
+                        borderRadius: 999,
+                        background: accentB,
+                        color: "#FFF",
+                        fontFamily: MONO,
+                        fontSize: 20,
+                        fontWeight: 800,
+                      }}
+                    >
+                      {grp.badge}
+                    </span>
+                  )}
+                </div>
+
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+                    gap: 12,
+                    justifyItems: "center",
+                    alignItems: "center",
+                    margin: "16px 0",
+                    width: "100%",
+                  }}
+                >
+                  {Array.from({ length: itemsCount }, (_, idx) => {
+                    const itemSp = spring({
+                      frame: beatFrame - idx * 3 - gi * 4,
+                      fps,
+                      config: { damping: 12, stiffness: 150 },
+                    });
+                    const splitShift = effect === "split" && idx >= Math.ceil(itemsCount / 2) ? 14 * effectP : 0;
+                    const crossed = effect === "cross-out" && idx >= Math.ceil(itemsCount / 2);
+                    return (
+                      <div
+                        key={idx}
+                        style={{
+                          transform: `scale(${Math.max(0.01, itemSp)}) translateX(${splitShift}px)`,
+                          opacity: itemSp * (crossed ? 0.52 : 1),
+                        }}
+                      >
+                        <StorySprite
+                          id={grp.sprite}
+                          size={spriteSize}
+                          frame={globalFrame + idx * 5}
+                          styleId={spec.id}
+                          action={crossed ? "cross-out" : spriteAction}
+                          accent={accentA}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div style={{ fontFamily: bodyFont, fontSize: 21, fontWeight: 700, color: cardTextMuted }}>
+                  {effect === "lift-legs"
+                    ? "口令响起：抬脚动作演示中！"
+                    : effect === "group"
+                      ? "已自动圈成一组"
+                      : effect === "split"
+                        ? "按左右拆分成两份"
+                        : "直观数一数每个主角"}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {(card.equation || card.callout) && (
+          <div style={{ marginTop: 18, display: "flex", justifyContent: "center", gap: 18, alignItems: "center", opacity: prog(beatFrame, 10, 14) }}>
+            {card.equation && (
+              <div
+                style={{
+                  padding: "10px 28px",
+                  borderRadius: 14,
+                  background: accentA,
+                  color: spec.isLight ? "#FFF" : "#111",
+                  fontFamily: MONO,
+                  fontSize: 30,
+                  fontWeight: 900,
+                  boxShadow: "0 10px 24px rgba(0,0,0,0.28)",
+                }}
+              >
+                {card.equation}
+              </div>
+            )}
+            {card.callout && (
+              <div
+                style={{
+                  padding: "10px 22px",
+                  borderRadius: 14,
+                  background: cardBg,
+                  border: cardBorder,
+                  color: cardTextInk,
+                  fontFamily: bodyFont,
+                  fontSize: 24,
+                  fontWeight: 800,
+                }}
+              >
+                ✨ {card.callout}
+              </div>
+            )}
+          </div>
+        )}
+      </AbsoluteFill>
+    );
+  }
+
+  // 10. 数学魔法实验室（天平平衡 / 跳格数轴 / 分步算式）
+  if (card.kind === "math-lab") {
+    const cardTextInk = spec.id === "cards" ? "#1E1B17" : ink;
+    const cardTextMuted = spec.id === "cards" ? "#5A5248" : muted;
+    const tiltDeg = (card.tilt ?? 0) * 10 * prog(beatFrame, 6, 18);
+    const hopStep = Math.min(6, Math.floor(prog(beatFrame, 6, 36) * 6));
+    return (
+      <AbsoluteFill style={{ padding: "88px 120px 185px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+        <div style={{ textAlign: "center", opacity: sp }}>
+          <div style={{ fontFamily: dispFont, fontSize: 56, fontWeight: 900, color: accentA, letterSpacing: 3, textShadow: varietyOutline }}>
+            {card.headline}
+          </div>
+          {card.sub && <div style={{ fontFamily: bodyFont, fontSize: 26, color: ink, opacity: 0.85, marginTop: 6 }}>{card.sub}</div>}
+        </div>
+
+        {card.mode === "balance" ? (
+          <div style={{ position: "relative", width: 920, height: 380, marginTop: 26 }}>
+            <svg width={920} height={380} viewBox="0 0 920 380">
+              <polygon points="460,210 420,340 500,340" fill={accentA} />
+              <rect x={360} y={340} width={200} height={18} rx={9} fill={accentB} />
+              <g transform={`rotate(${tiltDeg} 460 210)`}>
+                <rect x={120} y={200} width={680} height={16} rx={8} fill={ink} />
+                <line x1={190} y1={216} x2={190} y2={265} stroke={accentA} strokeWidth={4} />
+                <line x1={730} y1={216} x2={730} y2={265} stroke={accentA} strokeWidth={4} />
+                <rect x={70} y={265} width={240} height={74} rx={14} fill={cardBg} stroke={accentA} strokeWidth={3} />
+                <rect x={610} y={265} width={240} height={74} rx={14} fill={cardBg} stroke={accentB} strokeWidth={3} />
+                <text x={190} y={298} textAnchor="middle" fontFamily={bodyFont} fontSize={22} fontWeight={700} fill={cardTextMuted}>{card.leftLabel || "左边"}</text>
+                <text x={190} y={326} textAnchor="middle" fontFamily={MONO} fontSize={26} fontWeight={900} fill={cardTextInk}>{card.leftValue || "?"}</text>
+                <text x={730} y={298} textAnchor="middle" fontFamily={bodyFont} fontSize={22} fontWeight={700} fill={cardTextMuted}>{card.rightLabel || "右边"}</text>
+                <text x={730} y={326} textAnchor="middle" fontFamily={MONO} fontSize={26} fontWeight={900} fill={cardTextInk}>{card.rightValue || "?"}</text>
+              </g>
+            </svg>
+          </div>
+        ) : card.mode === "number-line" ? (
+          <div style={{ width: "100%", maxWidth: 1120, marginTop: 34, padding: "28px 36px", borderRadius: cardRadius, background: cardBg, border: cardBorder, boxShadow: cardShadow }}>
+            <svg width={1040} height={220} viewBox="0 0 1040 220" style={{ width: "100%", height: "auto" }}>
+              <line x1={60} y1={155} x2={980} y2={155} stroke={accentA} strokeWidth={5} strokeLinecap="round" />
+              {Array.from({ length: 11 }, (_, n) => {
+                const tx = 80 + n * 88;
+                const active = n <= hopStep;
+                return (
+                  <g key={n}>
+                    <line x1={tx} y1={142} x2={tx} y2={168} stroke={active ? accentB : cardTextMuted} strokeWidth={4} />
+                    <text x={tx} y={200} textAnchor="middle" fontFamily={MONO} fontSize={24} fontWeight={800} fill={active ? accentA : cardTextMuted}>{n}</text>
+                  </g>
+                );
+              })}
+              <path
+                d={`M 80 140 Q ${80 + hopStep * 44} 38 ${80 + hopStep * 88} 140`}
+                fill="none"
+                stroke={accentB}
+                strokeWidth={4}
+                strokeDasharray="8 6"
+              />
+              <circle cx={80 + hopStep * 88} cy={136} r={14} fill={accentB} />
+            </svg>
+          </div>
+        ) : (
+          <div style={{ width: "100%", maxWidth: 1120, marginTop: 28, display: "flex", gap: 28, alignItems: "center" }}>
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 16 }}>
+              {(card.steps || []).map((st, idx) => {
+                const ip = prog(beatFrame, idx * 8, 14);
+                return (
+                  <div
+                    key={idx}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      padding: "18px 26px",
+                      borderRadius: cardRadius,
+                      background: st.highlight ? spec.highlightFill : cardBg,
+                      border: st.highlight ? `2.5px solid ${accentA}` : cardBorder,
+                      boxShadow: cardShadow,
+                      opacity: ip,
+                      transform: `translateY(${(1 - ip) * 18}px)`,
+                    }}
+                  >
+                    <span style={{ fontFamily: MONO, fontSize: 34, fontWeight: 900, color: st.highlight ? accentA : cardTextInk }}>
+                      {st.expr}
+                    </span>
+                    {st.note && (
+                      <span style={{ fontFamily: bodyFont, fontSize: 23, fontWeight: 700, color: cardTextMuted }}>
+                        {st.note}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {card.sprite && (
+              <div style={{ flex: "0 0 210px", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, opacity: sp }}>
+                <StorySprite id={card.sprite} size={180} frame={globalFrame} styleId={spec.id} action="hop" accent={accentA} />
+              </div>
+            )}
+          </div>
+        )}
+
+        {card.answer && (
+          <div
+            style={{
+              marginTop: 22,
+              padding: "12px 34px",
+              borderRadius: 999,
+              background: accentB,
+              color: "#FFF",
+              fontFamily: dispFont,
+              fontSize: 34,
+              fontWeight: 900,
+              opacity: prog(beatFrame, 16, 14),
+              boxShadow: "0 12px 28px rgba(0,0,0,0.3)",
+            }}
+          >
+            🎉 答案揭晓：{card.answer}
+          </div>
+        )}
+      </AbsoluteFill>
+    );
+  }
+
+  // 11. 古诗诵读 + 田字格拼音识字（语文专属）
+  if (card.kind === "poem-recite") {
+    const lines = card.lines || [];
+    const hi = card.highlightLine ?? 0;
+    const cardTextInk = spec.id === "cards" ? "#1E1B17" : ink;
+    const cardTextMuted = spec.id === "cards" ? "#5A5248" : muted;
+    return (
+      <AbsoluteFill style={{ padding: "86px 120px 185px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div
+          style={{
+            width: "100%",
+            maxWidth: 1460,
+            display: "flex",
+            gap: 40,
+            alignItems: "center",
+            padding: "38px 46px",
+            borderRadius: cardRadius + 4,
+            background: cardBg,
+            border: cardBorder,
+            boxShadow: cardShadow,
+            opacity: sp,
+          }}
+        >
+          {/* 左侧：诗题与逐句点亮 */}
+          <div style={{ flex: 1.3 }}>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 16, marginBottom: 22 }}>
+              <span style={{ fontFamily: dispFont, fontSize: 48, fontWeight: 900, color: accentA }}>{card.title}</span>
+              {card.author && <span style={{ fontFamily: bodyFont, fontSize: 24, fontWeight: 700, color: cardTextMuted }}>· {card.author}</span>}
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              {lines.map((line, li) => {
+                const isActive = li === hi;
+                return (
+                  <div
+                    key={li}
+                    style={{
+                      padding: "12px 20px",
+                      borderRadius: 12,
+                      background: isActive ? spec.highlightFill : "transparent",
+                      borderLeft: isActive ? `6px solid ${accentB}` : "6px solid transparent",
+                      fontFamily: dispFont,
+                      fontSize: isActive ? 42 : 34,
+                      fontWeight: isActive ? 900 : 700,
+                      color: isActive ? cardTextInk : cardTextMuted,
+                      letterSpacing: 4,
+                      opacity: prog(beatFrame, li * 5, 12),
+                    }}
+                  >
+                    {line}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 右侧：田字格拼音识字 + 绘本配图/精灵 */}
+          {(card.focusChar || card.imageUrl || card.sprite) && (
+            <div style={{ flex: 0.85, display: "flex", flexDirection: "column", alignItems: "center", gap: 16 }}>
+              {card.focusChar ? (
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+                  <div style={{ fontFamily: SANS, fontSize: 34, fontWeight: 800, color: accentB, letterSpacing: 2 }}>
+                    {card.focusChar.pinyin}
+                  </div>
+                  {/* 真实田字格 SVG */}
+                  <div style={{ position: "relative", width: 210, height: 210, background: "#FFFBF0", border: `4px solid ${accentB}`, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 10px 26px rgba(0,0,0,0.22)" }}>
+                    <svg width={210} height={210} style={{ position: "absolute", inset: 0 }}>
+                      <line x1={105} y1={0} x2={105} y2={210} stroke="#FCA5A5" strokeWidth={2} strokeDasharray="6 6" />
+                      <line x1={0} y1={105} x2={210} y2={105} stroke="#FCA5A5" strokeWidth={2} strokeDasharray="6 6" />
+                      <line x1={0} y1={0} x2={210} y2={210} stroke="#FECACA" strokeWidth={1.5} strokeDasharray="5 7" />
+                      <line x1={210} y1={0} x2={0} y2={210} stroke="#FECACA" strokeWidth={1.5} strokeDasharray="5 7" />
+                    </svg>
+                    <span style={{ position: "relative", fontFamily: SERIF, fontSize: 132, fontWeight: 900, color: "#1E1915", lineHeight: 1 }}>
+                      {card.focusChar.char}
+                    </span>
+                  </div>
+                  <div style={{ fontFamily: bodyFont, fontSize: 22, fontWeight: 700, color: cardTextInk, textAlign: "center", maxWidth: 280 }}>
+                    {card.focusChar.meaning}
+                  </div>
+                </div>
+              ) : null}
+              {card.imageUrl ? (
+                <div style={{ width: 240, height: 150, borderRadius: 16, overflow: "hidden", border: `3px solid ${accentA}` }}>
+                  <Img src={card.imageUrl} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                </div>
+              ) : card.sprite ? (
+                <StorySprite id={card.sprite} size={130} frame={globalFrame} styleId={spec.id} action="sparkle" accent={accentA} />
+              ) : null}
+            </div>
+          )}
+        </div>
+      </AbsoluteFill>
+    );
+  }
+
+  // 12. 自然拼读积木碰撞卡（英语专属）
+  if (card.kind === "phonics-blend") {
+    const parts = card.parts || [];
+    const cardTextInk = spec.id === "cards" ? "#1E1B17" : ink;
+    const cardTextMuted = spec.id === "cards" ? "#5A5248" : muted;
+    return (
+      <AbsoluteFill style={{ padding: "82px 120px 185px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div
+          style={{
+            width: "100%",
+            maxWidth: 1440,
+            display: "flex",
+            gap: 38,
+            alignItems: "center",
+            padding: "36px 46px",
+            borderRadius: cardRadius + 6,
+            background: cardBg,
+            border: cardBorder,
+            boxShadow: cardShadow,
+            opacity: sp,
+          }}
+        >
+          {/* 左侧：卡通实物/插画框 */}
+          <div style={{ flex: "0 0 320px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 20, borderRadius: 24, background: spec.highlightFill, border: `2.5px dashed ${accentA}` }}>
+            {card.imageUrl ? (
+              <div style={{ width: 250, height: 220, borderRadius: 18, overflow: "hidden", border: `3px solid ${accentA}` }}>
+                <Img src={card.imageUrl} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+              </div>
+            ) : (
+              <StorySprite id={card.sprite || "apple"} size={220} frame={globalFrame} styleId={spec.id} action="hop" accent={accentA} />
+            )}
+            <div style={{ marginTop: 12, fontFamily: bodyFont, fontSize: 28, fontWeight: 900, color: cardTextInk }}>
+              {card.meaning}
+            </div>
+          </div>
+
+          {/* 右侧：拼读积木 + 完整单词 + 例句 */}
+          <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 18 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+              {parts.map((pt, pi) => {
+                const tileSp = spring({ frame: beatFrame - pi * 5, fps, config: { damping: 11, stiffness: 160 } });
+                return (
+                  <React.Fragment key={pi}>
+                    <div
+                      style={{
+                        padding: "12px 24px",
+                        borderRadius: 16,
+                        background: pi % 2 === 0 ? accentA : accentB,
+                        color: "#FFF",
+                        fontFamily: SANS,
+                        fontSize: 44,
+                        fontWeight: 900,
+                        transform: `scale(${Math.max(0.1, tileSp)})`,
+                        boxShadow: "0 6px 0 rgba(0,0,0,0.2)",
+                      }}
+                    >
+                      {pt}
+                    </div>
+                    {pi < parts.length - 1 && (
+                      <span style={{ fontFamily: MONO, fontSize: 34, fontWeight: 900, color: cardTextMuted }}>+</span>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+              {card.repeatHint && (
+                <span style={{ marginLeft: "auto", padding: "8px 18px", borderRadius: 999, background: "#FEF08A", color: "#854D0E", fontFamily: bodyFont, fontSize: 22, fontWeight: 900 }}>
+                  🗣️ {card.repeatHint}
+                </span>
+              )}
+            </div>
+
+            <div style={{ display: "flex", alignItems: "baseline", gap: 20 }}>
+              <span style={{ fontFamily: SANS, fontSize: 82, fontWeight: 900, color: accentA, letterSpacing: 2, textShadow: varietyOutline }}>
+                {card.word}
+              </span>
+              {card.phonetic && (
+                <span style={{ fontFamily: MONO, fontSize: 30, fontWeight: 700, color: cardTextMuted }}>
+                  {card.phonetic}
+                </span>
+              )}
+            </div>
+
+            {card.exampleSentence && (
+              <div style={{ padding: "14px 22px", borderRadius: 14, background: spec.highlightFill, borderLeft: `6px solid ${accentB}` }}>
+                <div style={{ fontFamily: SANS, fontSize: 30, fontWeight: 800, color: cardTextInk }}>{card.exampleSentence}</div>
+                {card.exampleZh && <div style={{ fontFamily: bodyFont, fontSize: 22, fontWeight: 600, color: cardTextMuted, marginTop: 4 }}>{card.exampleZh}</div>}
+              </div>
+            )}
+          </div>
+        </div>
+      </AbsoluteFill>
+    );
+  }
+
+  // 13. 绘本插画/动画主角大舞台（三科通用图文并茂卡）
+  if (card.kind === "story-picture") {
+    const cardTextInk = spec.id === "cards" ? "#1E1B17" : ink;
+    const cardTextMuted = spec.id === "cards" ? "#5A5248" : muted;
+    const zoom = 1 + (beatFrame / 240) * 0.06;
+    return (
+      <AbsoluteFill style={{ padding: "82px 120px 185px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div
+          style={{
+            width: "100%",
+            maxWidth: 1460,
+            display: "flex",
+            gap: 42,
+            alignItems: "center",
+            padding: "34px 44px",
+            borderRadius: cardRadius + 6,
+            background: cardBg,
+            border: cardBorder,
+            boxShadow: cardShadow,
+            opacity: sp,
+          }}
+        >
+          {/* 左侧：绘本真实图片或动画矢量双角色 */}
+          <div
+            style={{
+              flex: "0 0 460px",
+              height: 360,
+              borderRadius: cardRadius + 4,
+              overflow: "hidden",
+              background: spec.highlightFill,
+              border: `3px solid ${accentA}`,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 14,
+              position: "relative",
+            }}
+          >
+            {card.imageUrl ? (
+              <Img
+                src={card.imageUrl}
+                style={{
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "cover",
+                  transform: `scale(${zoom})`,
+                  filter: spec.imgFilter,
+                }}
+              />
+            ) : (
+              <>
+                <StorySprite
+                  id={card.sprite || "star"}
+                  size={card.secondarySprite ? 195 : 250}
+                  frame={globalFrame}
+                  styleId={spec.id}
+                  action={card.sceneAction || "idle"}
+                  accent={accentA}
+                />
+                {card.secondarySprite && (
+                  <StorySprite
+                    id={card.secondarySprite}
+                    size={175}
+                    frame={globalFrame + 10}
+                    styleId={spec.id}
+                    action={card.sceneAction || "idle"}
+                    accent={accentB}
+                  />
+                )}
+              </>
+            )}
+          </div>
+
+          {/* 右侧：绘本标题、故事描述与标签 */}
+          <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 16 }}>
+            {card.kicker && (
+              <div style={{ fontFamily: MONO, fontSize: 22, fontWeight: 900, color: accentB, letterSpacing: 3 }}>
+                {card.kicker}
+              </div>
+            )}
+            <div style={{ fontFamily: dispFont, fontSize: 58, fontWeight: 900, color: accentA, lineHeight: 1.15, textShadow: varietyOutline }}>
+              {card.headline}
+            </div>
+            {card.caption && (
+              <div style={{ fontFamily: bodyFont, fontSize: 30, fontWeight: 600, color: cardTextInk, lineHeight: 1.45 }}>
+                {card.caption}
+              </div>
+            )}
+            {card.badges && card.badges.length > 0 && (
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
+                {card.badges.map((bg, bi) => (
+                  <span
+                    key={bi}
+                    style={{
+                      padding: "8px 18px",
+                      borderRadius: 999,
+                      background: bi % 2 === 0 ? spec.highlightFill : accentB,
+                      color: bi % 2 === 0 ? cardTextInk : "#FFF",
+                      border: `1.5px solid ${accentA}`,
+                      fontFamily: bodyFont,
+                      fontSize: 21,
+                      fontWeight: 800,
+                    }}
+                  >
+                    {bg}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </AbsoluteFill>
+    );
+  }
+
+  // 14. 章节黑幕/风格落幕片名卡
   return (
     <div
       style={{
@@ -869,6 +1470,9 @@ export const StoryStageScene: React.FC<{
   if (curIdx < 0) curIdx = rawFrame < (beats[0]?.localStart ?? 0) ? 0 : Math.max(0, beats.length - 1);
   const cur = beats[curIdx];
   const beatFrame = cur ? Math.max(0, rawFrame - cur.localStart) : 0;
+  const beatDur = cur ? Math.max(1, cur.localEnd - cur.localStart) : 90;
+  const karaokeProgress = Math.max(0, Math.min(1, beatFrame / (beatDur * 0.92)));
+  const captionTokens = deriveWordTimings(cur?.beat.narration || "", cur?.beat.wordTimings);
 
   let activeCard: StoryBeatVisual | null = null;
   let cardStartFrame = 0;
@@ -914,6 +1518,21 @@ export const StoryStageScene: React.FC<{
       ) : (
         <AbsoluteFill style={{ filter: autoBlur ? "blur(3px)" : undefined }}>
           <VibeBackdrop styleId={vibeStyle} sceneIndex={sceneIndex} topic={topic} />
+          {props.imageUrl && (
+            <Img
+              src={props.imageUrl}
+              style={{
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                opacity: 0.22,
+                filter: spec.imgFilter,
+                transform: `scale(${1 + (frame / 1400) * 0.05})`,
+              }}
+            />
+          )}
         </AbsoluteFill>
       )}
 
@@ -937,9 +1556,9 @@ export const StoryStageScene: React.FC<{
       )}
 
       {/* 当前拍高密度视觉叙事组件（随 15 套分科画风自动换肤） */}
-      {activeCard && <StoryBeatOverlay card={activeCard} beatFrame={cardLocalFrame} fps={fps} spec={spec} />}
+      {activeCard && <StoryBeatOverlay card={activeCard} beatFrame={cardLocalFrame} fps={fps} spec={spec} globalFrame={frame} />}
 
-      {/* 底部字幕 + 文献/知识点出处脚标（RPG 风格呈现深蓝白边冒险对话框） */}
+      {/* 底部词级卡拉 OK 同步字幕 + 文献/知识点出处脚标（RPG 风格呈现深蓝白边冒险对话框） */}
       {showCaptions && captionText && (
         <div
           style={{
@@ -975,7 +1594,21 @@ export const StoryStageScene: React.FC<{
               opacity: prog(beatFrame, 0, 8),
             }}
           >
-            {captionText}
+            {captionTokens.map((tok, ti) => {
+              const isCurrent = karaokeProgress >= tok.startRatio && karaokeProgress <= tok.endRatio;
+              const isSpoken = karaokeProgress > tok.endRatio;
+              return (
+                <span
+                  key={ti}
+                  style={{
+                    color: isCurrent ? "#FFE066" : isSpoken ? "#FFFFFF" : "rgba(255,255,255,0.68)",
+                    textShadow: isCurrent ? "0 0 14px rgba(255, 224, 102, 0.65)" : "none",
+                  }}
+                >
+                  {tok.text}
+                </span>
+              );
+            })}
             {isRpgBox && (
               <span style={{ float: "right", color: "#FFD84A", opacity: Math.floor(rawFrame / 10) % 2 === 0 ? 1 : 0.2 }}>
                 ▼

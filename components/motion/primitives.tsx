@@ -433,7 +433,7 @@ export const ChapterBar: React.FC<{
 };
 
 /** Split Chinese/English narration into natural karaoke segments when VTT wordTimings aren't supplied */
-function deriveWordTimings(text: string, custom?: WordTiming[]): WordTiming[] {
+export function deriveWordTimings(text: string, custom?: WordTiming[]): WordTiming[] {
   if (custom && custom.length > 0) return custom;
   // Split into tokens: English/numbers as whole words, Chinese chars individually, punctuation attached
   const tokens = text.match(/[A-Za-z0-9_().+\-/]+|[\u4e00-\u9fa5][，。、；：！？）】》]*|[^\s]/g) || [text];

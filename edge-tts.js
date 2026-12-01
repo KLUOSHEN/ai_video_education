@@ -20,6 +20,8 @@ const EDGE_VOICES = [
   "zh-CN-YunxiNeural",
   "zh-CN-YunjianNeural",
   "zh-CN-XiaoyiNeural",
+  "en-US-AnaNeural",
+  "en-US-JennyNeural",
 ];
 
 // ── Sec-MS-GEC v2 哈希与 CS64 校验常量 ──
@@ -568,8 +570,9 @@ function synthesizeOnce(
         socket.write(encodeWsTextFrame(cfgMsg));
 
         const reqId = crypto.randomUUID().replace(/-/g, "");
+        const xmlLang = /^[a-z]{2}-[a-z]{2}/i.test(voice) ? voice.slice(0, 5) : "zh-CN";
         const ssml =
-          `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='zh-CN'>` +
+          `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${xmlLang}'>` +
           `<voice name='${voice}'>` +
           `<prosody pitch='${pitch}' rate='${rate}' volume='${volume}'>${xmlEscape(text)}</prosody>` +
           `</voice></speak>`;

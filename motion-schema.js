@@ -11,7 +11,22 @@ const MOTION_HEIGHT = 1080;
 
 const MOTION_TEMPLATES = ["title-hero", "flow-graph", "code-trace", "compare-cards", "formula-derive", "visual-callout", "anime-theater", "cinematic", "custom-canvas", "story-stage"];
 const STORY_WORLDS = ["gate-crowd", "hall-pillars", "desert-army", "night-inn", "candle-dark", "city-skyline", "cosmos-grid"];
-const STORY_CARD_KINDS = ["counter-stamp", "dilemma", "tech-card", "scroll-quote", "stack-cards", "morph-word", "hockey-curve", "step-arc", "bumper"];
+const STORY_CARD_KINDS = [
+  "counter-stamp",
+  "dilemma",
+  "tech-card",
+  "scroll-quote",
+  "stack-cards",
+  "morph-word",
+  "hockey-curve",
+  "step-arc",
+  "bumper",
+  "visual-counter",
+  "math-lab",
+  "poem-recite",
+  "phonics-blend",
+  "story-picture",
+];
 const ANIME_BACKDROPS = ["classroom", "cyber-lab", "star-observatory", "meadow-sky"];
 const ANIME_EMOTIONS = ["happy", "confused", "shocked", "thinking", "eureka", "proud"];
 const ANIME_FX = ["none", "speedlines", "sparkle", "sweat"];
@@ -444,7 +459,7 @@ function normalizeFormulaDeriveProps(raw, sceneTitle) {
 }
 
 const SAFE_SVG_PATH_RE = /^[MmLlHhVvCcSsQqTtAaZz0-9.,\s+-]+$/;
-const SAFE_IMG_URL_RE = /^(\/storage\/|\/demo\/|https:\/\/)/i;
+const SAFE_IMG_URL_RE = /^(\/storage\/|\/assets\/|\/demo\/|https:\/\/)/i;
 
 function normalizeFocusBox(raw) {
   if (!raw || typeof raw !== "object") return null;
@@ -1094,6 +1109,124 @@ function normalizeStoryCard(raw) {
       ...(raw.highlightTag ? { highlightTag: cleanStr(raw.highlightTag, 16) } : {}),
     };
   }
+  if (kind === "visual-counter") {
+    const groups = (Array.isArray(raw.groups) ? raw.groups : [])
+      .slice(0, 2)
+      .map((g, i) => ({
+        sprite: cleanStr(g?.sprite, 24).toLowerCase() || (i === 0 ? "chicken" : "rabbit"),
+        label: cleanStr(g?.label, 14) || `第${i + 1}组`,
+        count: Math.round(clamp(g?.count, 1, 10, 3)),
+        ...(g?.badge ? { badge: cleanStr(g.badge, 14) } : {}),
+      }));
+    const effect = ["none", "lift-legs", "group", "cross-out", "split"].includes(raw.actionEffect)
+      ? raw.actionEffect
+      : "none";
+    return {
+      kind,
+      headline: cleanStr(raw.headline, 24) || "数一数，看清楚",
+      ...(raw.sub ? { sub: cleanStr(raw.sub, 34) } : {}),
+      groups: groups.length ? groups : [{ sprite: "apple", label: "小苹果", count: 4 }],
+      actionEffect: effect,
+      ...(raw.equation ? { equation: cleanStr(raw.equation, 32) } : {}),
+      ...(raw.callout ? { callout: cleanStr(raw.callout, 34) } : {}),
+    };
+  }
+  if (kind === "math-lab") {
+    const mode = ["balance", "number-line", "steps"].includes(raw.mode) ? raw.mode : "steps";
+    const steps = (Array.isArray(raw.steps) ? raw.steps : [])
+      .slice(0, 4)
+      .map((st, i) => ({
+        expr: cleanStr(st?.expr || st, 32) || `第 ${i + 1} 步`,
+        ...(st?.note ? { note: cleanStr(st.note, 26) } : {}),
+        highlight: Boolean(st?.highlight),
+      }));
+    return {
+      kind,
+      mode,
+      headline: cleanStr(raw.headline, 24) || "魔法推导",
+      ...(raw.sub ? { sub: cleanStr(raw.sub, 32) } : {}),
+      ...(steps.length ? { steps } : {}),
+      ...(raw.leftLabel ? { leftLabel: cleanStr(raw.leftLabel, 14) } : {}),
+      ...(raw.leftValue ? { leftValue: cleanStr(raw.leftValue, 14) } : {}),
+      ...(raw.rightLabel ? { rightLabel: cleanStr(raw.rightLabel, 14) } : {}),
+      ...(raw.rightValue ? { rightValue: cleanStr(raw.rightValue, 14) } : {}),
+      ...(raw.tilt != null && Number.isFinite(Number(raw.tilt)) ? { tilt: Number(clamp(raw.tilt, -1, 1, 0).toFixed(2)) } : {}),
+      ...(raw.answer ? { answer: cleanStr(raw.answer, 24) } : {}),
+      ...(raw.sprite ? { sprite: cleanStr(raw.sprite, 24).toLowerCase() } : {}),
+    };
+  }
+  if (kind === "poem-recite") {
+    const lines = (Array.isArray(raw.lines) ? raw.lines : [])
+      .slice(0, 4)
+      .map((l) => cleanStr(l, 26))
+      .filter(Boolean);
+    const fc = raw.focusChar && typeof raw.focusChar === "object" && raw.focusChar.char
+      ? {
+          char: cleanStr(raw.focusChar.char, 2),
+          pinyin: cleanStr(raw.focusChar.pinyin, 16),
+          meaning: cleanStr(raw.focusChar.meaning, 26),
+        }
+      : undefined;
+    const imgUrl = typeof raw.imageUrl === "string" && SAFE_IMG_URL_RE.test(raw.imageUrl.trim())
+      ? raw.imageUrl.trim().slice(0, 300)
+      : undefined;
+    return {
+      kind,
+      title: cleanStr(raw.title, 20) || "经典名篇",
+      ...(raw.author ? { author: cleanStr(raw.author, 18) } : {}),
+      lines: lines.length ? lines : ["书山有路勤为径", "学海无涯苦作舟"],
+      ...(raw.highlightLine != null ? { highlightLine: Math.round(clamp(raw.highlightLine, 0, Math.max(0, lines.length - 1), 0)) } : {}),
+      ...(fc && fc.char ? { focusChar: fc } : {}),
+      ...(raw.sprite ? { sprite: cleanStr(raw.sprite, 24).toLowerCase() } : {}),
+      ...(imgUrl ? { imageUrl: imgUrl } : {}),
+      ...(raw.assetQuery ? { assetQuery: cleanStr(raw.assetQuery, 60) } : {}),
+    };
+  }
+  if (kind === "phonics-blend") {
+    const parts = (Array.isArray(raw.parts) ? raw.parts : [])
+      .slice(0, 6)
+      .map((p) => cleanStr(p, 10))
+      .filter(Boolean);
+    const imgUrl = typeof raw.imageUrl === "string" && SAFE_IMG_URL_RE.test(raw.imageUrl.trim())
+      ? raw.imageUrl.trim().slice(0, 300)
+      : undefined;
+    return {
+      kind,
+      word: cleanStr(raw.word, 24) || "Apple",
+      ...(raw.phonetic ? { phonetic: cleanStr(raw.phonetic, 24) } : {}),
+      meaning: cleanStr(raw.meaning, 22) || "苹果",
+      parts: parts.length ? parts : ["A", "pp", "le"],
+      ...(raw.exampleSentence ? { exampleSentence: cleanStr(raw.exampleSentence, 64) } : {}),
+      ...(raw.exampleZh ? { exampleZh: cleanStr(raw.exampleZh, 36) } : {}),
+      ...(raw.sprite ? { sprite: cleanStr(raw.sprite, 24).toLowerCase() } : {}),
+      ...(imgUrl ? { imageUrl: imgUrl } : {}),
+      ...(raw.assetQuery ? { assetQuery: cleanStr(raw.assetQuery, 60) } : {}),
+      ...(raw.repeatHint ? { repeatHint: cleanStr(raw.repeatHint, 22) } : {}),
+    };
+  }
+  if (kind === "story-picture") {
+    const imgUrl = typeof raw.imageUrl === "string" && SAFE_IMG_URL_RE.test(raw.imageUrl.trim())
+      ? raw.imageUrl.trim().slice(0, 300)
+      : undefined;
+    const sceneAction = ["idle", "sail-arrows", "hop", "lift-legs", "sparkle"].includes(raw.sceneAction)
+      ? raw.sceneAction
+      : "idle";
+    const badges = Array.isArray(raw.badges)
+      ? raw.badges.slice(0, 3).map((b) => cleanStr(b, 14)).filter(Boolean)
+      : undefined;
+    return {
+      kind,
+      ...(raw.kicker ? { kicker: cleanStr(raw.kicker, 18) } : {}),
+      headline: cleanStr(raw.headline, 26) || "故事场景",
+      ...(raw.caption ? { caption: cleanStr(raw.caption, 42) } : {}),
+      ...(raw.sprite ? { sprite: cleanStr(raw.sprite, 24).toLowerCase() } : {}),
+      ...(raw.secondarySprite ? { secondarySprite: cleanStr(raw.secondarySprite, 24).toLowerCase() } : {}),
+      sceneAction,
+      ...(imgUrl ? { imageUrl: imgUrl } : {}),
+      ...(raw.assetQuery ? { assetQuery: cleanStr(raw.assetQuery, 60) } : {}),
+      ...(badges && badges.length ? { badges } : {}),
+    };
+  }
   return {
     kind: "bumper",
     ...(raw.series ? { series: cleanStr(raw.series, 24) } : {}),
@@ -1113,6 +1246,7 @@ function normalizeStoryStageProps(raw) {
     ...(p.chapterTag ? { chapterTag: cleanStr(p.chapterTag, 24) } : {}),
     ...(imageUrl ? { imageUrl } : {}),
     ...(p.imagePrompt ? { imagePrompt: cleanStr(p.imagePrompt, 240) } : {}),
+    ...(p.assetQuery ? { assetQuery: cleanStr(p.assetQuery, 80) } : {}),
     ...(p.propLabel ? { propLabel: cleanStr(p.propLabel, 18) } : {}),
   };
 }
@@ -1378,15 +1512,18 @@ function normalizeBeatAction(template, rawAction, props, beatIdx, totalBeats) {
     if (a.storyCard) out.storyCard = normalizeStoryCard(a.storyCard);
     if (a.blurBg !== undefined) out.blurBg = Boolean(a.blurBg);
     if (a.citation) out.citation = cleanStr(a.citation, 76);
+    if (a.speakLang === "zh" || a.speakLang === "en") out.speakLang = a.speakLang;
     out.sfx = ANIME_SFX.includes(a.sfx)
       ? a.sfx
       : out.storyCard?.kind === "counter-stamp" || out.storyCard?.kind === "morph-word"
         ? "boom"
-        : out.storyCard?.kind === "scroll-quote"
+        : out.storyCard?.kind === "scroll-quote" || out.storyCard?.kind === "poem-recite"
           ? "paper"
-          : out.storyCard?.kind === "dilemma"
+          : out.storyCard?.kind === "dilemma" || out.storyCard?.kind === "visual-counter"
             ? "pop"
-            : "tick";
+            : out.storyCard?.kind === "phonics-blend"
+              ? "chime"
+              : "tick";
   }
   return out;
 }
@@ -1608,6 +1745,104 @@ const STORY_SCENE_SYSTEM = `你是《商鞅立木》同款抖音爆款知识短�
 1. 每一拍都必须配一个具体、数据饱满的 storyCard，绝不能留空！相邻拍之间要有视觉递进。
 2. 每句 narration 严格 12-30 字，像顶级播客/抖音百万赞解说员现场脱口而出，句句有钩子！`;
 
+const SPRITE_ID_HINT = "chicken|rabbit|goose|straw-boat|arrow|zhuge|cat|dog|frog|panda|bird|fish|bee|apple|banana|orange|strawberry|pear|moon|mountain|lantern|scroll-book|tree|bridge|candy|coin|block|sun|rainbow|rocket|trophy|star";
+
+const CHINESE_OUTLINE_SYSTEM = `你是少儿语文东方美学绘本动画导演（专攻 3-12 岁古诗、成语典故、历史故事）。绝不照搬理工或商战套路！用温情、画面感与书卷气带孩子入画赏析。只输出合法 JSON，不要 Markdown 围栏。
+
+请编排为 **5 幕东方绘本故事大纲**（全部 template: "story-stage"）：
+可选剪影 world："gate-crowd" | "hall-pillars" | "desert-army" | "night-inn" | "candle-dark" | "city-skyline" | "cosmos-grid"
+
+严格输出 JSON：
+{"category":"少儿语文(6字内)","vibeStyle":"gufeng|ink-paper|qinghua|dunhuang|scroll","bgm":{"mood":"guzheng|calm"},"scenes":[{"kicker":"01 · 入画","chapterTag":"01 · 意境入画","title":"诗意幕标题(16字内)","template":"story-stage","world":"7选1","assetQuery":"可选英文/中文插画检索词(如 Zhuge Liang straw boat mist river)","goal":"本幕的画面意境、故事发展、经典原句与识字重点(1-2句)"}]}
+
+语文专属 5 幕结构（严禁每幕都用二选一弹窗或软件发布灰度卡！）：
+- 第 1 幕（意境入画·人物/场景登场）：用绘本插画画面带孩子走进故事现场（如江雾草船、白鹅戏水、床前明月），引出悬念。
+- 第 2 幕（故事铺陈·典故原典）：展开冲突或诗句前两句，配合竖排宣纸原典引用与真实出处。
+- 第 3 幕（原文精读·田字格识字）：逐句朗诵原诗/名句，并在田字格里放大讲解 1 个关键汉字的读音、字形和意思。
+- 第 4 幕（智慧转折·妙计揭晓）：展现主人公如何巧妙破局或古诗后两句的意境升华，图文并茂。
+- 第 5 幕（诗意余韵·朗诵回响）：总结道理与文化底蕴，留下一句朗朗上口的金句收尾。`;
+
+const CHINESE_SCENE_SYSTEM = `你是少儿语文东方绘本分镜师。每一拍（2-3秒）必须配一个有画面、有文化味的 storyCard！拒绝冰冷纯文字框，优先使用 story-picture（带动画精灵与插画）和 poem-recite（古诗高亮+田字格拼音识字），并标注真实典籍 citation。只输出合法 JSON，不要 Markdown 围栏。
+
+可用 sprite 图标库（32选1）：${SPRITE_ID_HINT}
+
+语文推荐 storyCard 组件：
+1. "story-picture"（绘本主角动画插画卡，主推！）：{"kind":"story-picture","kicker":"情境入画","headline":"大雾锁江，草船出发","caption":"一千多条草人迎着箭雨驶向北岸","sprite":"straw-boat","secondarySprite":"zhuge","sceneAction":"sail-arrows","assetQuery":"Three Kingdoms straw boat arrows fog","badges":["三国演义","智取十万箭"]}
+2. "poem-recite"（原文逐句点亮 + 田字格生字拼音卡，第3/5幕必用！）：{"kind":"poem-recite","title":"草船借箭 / 静夜思","author":"罗贯中 / 李白","lines":["大雾漫天江水寒","草船借箭巧周旋"],"highlightLine":0,"focusChar":{"char":"箭","pinyin":"jiàn","meaning":"竹字头，古人用竹木做箭矢"},"sprite":"arrow"}
+3. "scroll-quote"（竖排宣纸典籍原话）：{"kind":"scroll-quote","leftTitle":"临危不乱","leftAccent":"三天造十万箭","sourceTitle":"《三国演义》","verticalLines":["雾重江深","擂鼓呐喊","满载而归"]}
+4. "step-arc"（故事推进三步弧线）：{"kind":"step-arc","headline":"借箭三步曲","steps":[{"title":"备船扎草","detail":"二十只船蒙青布"},{"title":"乘雾擂鼓","detail":"假装攻营诱敌射箭"},{"title":"顺风返航","detail":"十万羽箭稳稳到手"}],"revealCount":3,"arcFrom":"借","arcTo":"赢","highlightTag":"以智取胜"}
+5. "morph-word"（核心汉字/哲理蜕变）：{"kind":"morph-word","fromWord":"疑","toWord":"信","kicker":"以小见大","sub":"真正的智慧在于顺势借力","tone":"gold"}
+6. "bumper"（诗意落幕卡）：{"kind":"bumper","series":"语文启蒙绘本","title":"草船借箭","subtitle":"有勇有谋，借力破局"}
+
+严格输出单幕 JSON（每幕 3-4 拍，适合深情朗读，每句 12-28 字）：
+{"id":"sN","template":"story-stage","kicker":"...","title":"...","transition":"fade","props":{"world":"...","chapterTag":"...","assetQuery":"可选场景插画检索词"},"beats":[{"id":"sN-b1","narration":"温柔生动、朗朗上口的语文讲解(12-28字)","action":{"blurBg":false,"citation":"《诗集》/《史记》等真实出处(可选)","sfx":"paper|chime|shimmer|pop|whoosh","storyCard":{...}}}]}`;
+
+const MATH_OUTLINE_SYSTEM = `你是少儿数学「游乐场与魔法拆解」动画导演（专攻 3-12 岁启蒙算术与趣味应用题）。绝不照搬语文历史长卷或软件灰度测试卡！每一步都要让孩子“看见”小动物、苹果、积木在动、在分组、在抬脚！只输出合法 JSON，不要 Markdown 围栏。
+
+请编排为 **5 幕数学闯关可视化大纲**（全部 template: "story-stage"）：
+可选剪影 world："cosmos-grid" | "city-skyline" | "gate-crowd"
+
+严格输出 JSON：
+{"category":"趣味数学(6字内)","vibeStyle":"pixel|farm|rpg|cards|isotype","bgm":{"mood":"chiptune|playful|wonder"},"scenes":[{"kicker":"01 · 闯关","chapterTag":"LEVEL 01 · 情景","title":"有趣闯关标题(16字内)","template":"story-stage","world":"cosmos-grid","goal":"本幕要展示的实物动画、魔法操作或步骤推导(1-2句)"}]}
+
+数学专属 5 幕结构（严禁使用 scroll-quote 古籍竖排或 tech-card 软件发布卡！）：
+- 第 1 幕（实物情景登场）：用 visual-counter 把题目变成一群活蹦乱跳的小动物/水果/积木摆在眼前，让孩子一眼看懂已知条件！
+- 第 2 幕（痛点试错与趣味竞猜）：先试个笨办法吐槽有多累，再用小动物趣味场景抛出“有没有秒算魔法？”
+- 第 3 幕（核心魔法视觉操作）：用 visual-counter 展示“抬腿/分组/画圈/划掉”魔法动作（如小兔抬起两只前脚，地上只剩2条腿！），一眼看出差值秘密！
+- 第 4 幕（算式天平/分步秒算）：用 math-lab 把刚才的实物变化翻译成 3 行超直观算式或天平演示，算出答案！
+- 第 5 幕（勇者抢答检验+奖杯通关）：出一道趣味变式二选一或展示通关金奖杯，欢呼收尾！`;
+
+const MATH_SCENE_SYSTEM = `你是少儿数学游乐场分镜师。拒绝枯燥纯文字！每一拍（2-3秒）必须让孩子看见卡通实物（小鸡、小兔、苹果、糖果、积木）或天平算式动画！只输出合法 JSON，不要 Markdown 围栏。
+
+可用 sprite 图标库（32选1）：${SPRITE_ID_HINT}
+
+数学专属 storyCard 组件：
+1. "visual-counter"（核心王牌！实物排队计数 + 抬脚/分组/划掉动画）：
+   {"kind":"visual-counter","headline":"草地上共 10 个小脑袋","sub":"仔细数数一共有多少条腿？","groups":[{"sprite":"chicken","label":"小鸡","count":4,"badge":"2条腿"},{"sprite":"rabbit","label":"小兔","count":6,"badge":"4条腿"}],"actionEffect":"none|lift-legs|group|cross-out|split","equation":"4 × 2 + 6 × 4 = 32 条腿","callout":"口令一响：每只小兔抬起2条前腿！"}
+   注意：讲解“抬腿法/假设法”时 actionEffect 必须填 "lift-legs"；讲解“凑十/分组”填 "group"；讲解“减法/去掉”填 "cross-out"！
+2. "math-lab"（天平平衡 / 分步魔法算式）：
+   {"kind":"math-lab","mode":"steps|balance|number-line","headline":"三步秒算破案！","sub":"把抬脚魔法变成算式","steps":[{"expr":"10 × 2 = 20 (条)","note":"假设每只都只用2条腿站","highlight":false},{"expr":"28 - 20 = 8 (条)","note":"空中还举着 8 条兔兔前脚！","highlight":true},{"expr":"8 ÷ 2 = 4 (只兔子)","note":"每只兔举2条，所以有4只兔！","highlight":true}],"answer":"4 只兔 · 6 只鸡","sprite":"rabbit"}
+3. "story-picture"（卡通主角互动场景）：{"kind":"story-picture","kicker":"农场探案","headline":"鸡兔同笼大作战","caption":"一只只瞎猜要数到天黑啦","sprite":"chicken","secondarySprite":"rabbit","sceneAction":"hop","badges":["趣味应用题","抬脚魔法"]}
+4. "dilemma"（第5幕互动抢答）：{"kind":"dilemma","kicker":"小勇者抢答","question":"4只兔子抬起2条前脚，空中共有几条腿？","leftBtn":{"label":"8 条腿","sub":"4 × 2 = 8"},"rightBtn":{"label":"4 条腿","sub":"好像不对哦"},"highlight":"left"}
+5. "counter-stamp"（大数字结果+通关印章）：{"kind":"counter-stamp","kicker":"破案成功","number":"4 只兔","sub":"剩下的 6 只当然就是小鸡啦","stamp":"满分通关","stampTone":"gold"}
+6. "bumper"（通关奖杯卡）：{"kind":"bumper","series":"数学游乐场","title":"鸡兔同笼通关","subtitle":"先假设抬腿，再除以腿数差"}
+
+严格输出单幕 JSON（每幕 3-4 拍，语气幽默欢快，每句 12-26 字）：
+{"id":"sN","template":"story-stage","kicker":"...","title":"...","transition":"fade","props":{"world":"cosmos-grid","chapterTag":"..."},"beats":[{"id":"sN-b1","narration":"像少儿节目主持人一样幽默欢快(12-26字)","action":{"blurBg":false,"citation":"数学口诀/思考提示(可选)","sfx":"pop|boing|coin|chime|boom|tick","storyCard":{...}}}]}`;
+
+const ENGLISH_OUTLINE_SYSTEM = `你是少儿英语「自然拼读与绘本歌谣」导演（专攻 3-12 岁单词、自然拼读、基础句型）。采用“看得见的实物 + 拼读积木拆解 + 英文大声跟读拍 + 趣味闯关”节奏！只输出合法 JSON，不要 Markdown 围栏。
+
+请编排为 **5 幕少儿英语启蒙大纲**（全部 template: "story-stage"）：
+可选剪影 world："city-skyline" | "cosmos-grid" | "gate-crowd"
+
+严格输出 JSON：
+{"category":"趣味英语(6字内)","vibeStyle":"clay|variety|journal|memphis|sketch","bgm":{"mood":"playful|calm"},"scenes":[{"kicker":"01 · Warm Up","chapterTag":"PART 01 · STORY","title":"双语趣味标题(16字内)","template":"story-stage","world":"city-skyline","goal":"本幕要学的英文单词/拼读音素/情景句子与跟读设计(1-2句)"}]}
+
+英语专属 5 幕结构：
+- 第 1 幕（卡通绘本引入）：用可爱水果/动物插画（story-picture）引出今天的主角单词，先中文激趣，再亮出英文！
+- 第 2 幕（自然拼读积木 1）：用 phonics-blend 把核心单词拆成音素积木（如 c + a + t → cat），并安排 1 拍纯英文慢速跟读（speakLang: "en"）！
+- 第 3 幕（自然拼读/情景造句 2）：拓展第 2 个高频词或核心句型（phonics-blend / story-picture），配生动例句与英文跟读拍！
+- 第 4 幕（听音辨词小游戏）：用 dilemma 弹出双语二选一问答，考考小朋友哪个单词/句型才正确！
+- 第 5 幕（大声跟读总复习）：重温所有拼读单词并送出满分星星，鼓励孩子开口自信说英语！`;
+
+const ENGLISH_SCENE_SYSTEM = `你是少儿英语绘本分镜师。每一拍（2-3秒）必须明亮活泼、图文并茂！遇上英文跟读拍时，在 narration 里写地道简短英文句子并设置 action.speakLang="en"，系统会自动切换微软免费英文童声领读！只输出合法 JSON，不要 Markdown 围栏。
+
+可用 sprite 图标库（32选1）：${SPRITE_ID_HINT}
+
+英语专属 storyCard 组件：
+1. "phonics-blend"（自然拼读积木碰撞卡，核心王牌！）：
+   {"kind":"phonics-blend","word":"Apple","phonetic":"/ˈæpl/","meaning":"红苹果","parts":["A","pp","le"],"exampleSentence":"I like red apples!","exampleZh":"我喜欢红苹果！","sprite":"apple","repeatHint":"跟着读两遍！"}
+2. "story-picture"（卡通绘本实物卡）：
+   {"kind":"story-picture","kicker":"MAGIC FRUIT","headline":"Yummy! Apple & Banana","caption":"看看篮子里藏着哪些香甜水果？","sprite":"apple","secondarySprite":"banana","sceneAction":"sparkle","assetQuery":"cartoon red apple illustration","badges":["Apple 苹果","Banana 香蕉"]}
+3. "dilemma"（英语闯关二选一）：
+   {"kind":"dilemma","kicker":"QUIZ TIME","question":"想说『一只可爱的猫』，选哪一个？","leftBtn":{"label":"a cute cat","sub":"一只可爱的猫"},"rightBtn":{"label":"a cute dog","sub":"这是一只小狗哦"},"highlight":"left"}
+4. "visual-counter"（数一数说英文）：
+   {"kind":"visual-counter","headline":"Three Red Apples!","sub":"1, 2, 3! 三个红苹果","groups":[{"sprite":"apple","label":"Apples","count":3,"badge":"× 3"}],"actionEffect":"group","equation":"one, two, three → 3 apples"}
+5. "bumper"（英文鼓励卡）：{"kind":"bumper","series":"ENGLISH FUN","title":"Great Job!","subtitle":"今天学会了拼读与开口说"}
+
+严格输出单幕 JSON（每幕 3-4 拍，至少安排 1 拍纯英文跟读且设 speakLang: "en"）：
+{"id":"sN","template":"story-stage","kicker":"...","title":"...","transition":"fade","props":{"world":"city-skyline","chapterTag":"..."},"beats":[{"id":"sN-b1","narration":"短句讲解或纯英文跟读句(6-24词/字)","action":{"speakLang":"zh|en","blurBg":false,"citation":"自然拼读口诀/单词卡(可选)","sfx":"pop|chime|shimmer|boing|ding","storyCard":{...}}}]}`;
+
 const CINEMATIC_OUTLINE_SYSTEM = `你是抖音爆款「Vibe 知识大赏」多风格知识短片总导演（精通暗金纪实、水墨宣纸、蓝图专利、粉笔黑板、霓虹赛博、瑞士杂志、视觉调查、16-bit像素 8 大画风）。你擅长用真实史料/数据/思想家原话，以极强节奏感、物理隐喻、风格化插画与电影大字幕把任何问题讲成一口气看完的艺术短片。只输出合法 JSON，不要 Markdown 围栏。
 
 8 套画风（vibeStyle 逐字一致）：
@@ -1767,6 +2002,9 @@ function buildMotionOutlinePrompt(query, persona, kbContext, styleMode = "story"
   ].filter(Boolean).join("\n");
 
   if (styleMode === "story") {
+    if (opts.subject === "chinese") return { system: CHINESE_OUTLINE_SYSTEM, user: sharedCtx };
+    if (opts.subject === "math") return { system: MATH_OUTLINE_SYSTEM, user: sharedCtx };
+    if (opts.subject === "english") return { system: ENGLISH_OUTLINE_SYSTEM, user: sharedCtx };
     return { system: STORY_OUTLINE_SYSTEM, user: sharedCtx };
   }
   if (styleMode === "cinematic") {
@@ -1827,9 +2065,17 @@ function buildMotionScenePrompt(outlineItem, idx, total, ctx) {
 
 --- 本次仅输出以下单幕 JSON ---
 当前进度：第 ${idx + 1}/${total} 幕（id="s${idx + 1}"，template="story-stage"，world="${world}"）
-幕标识：kicker="${outlineItem.kicker}"，chapterTag="${outlineItem.chapterTag || outlineItem.kicker}"，title="${outlineItem.title}"${outlineItem.propLabel ? `，propLabel="${outlineItem.propLabel}"` : ""}
+幕标识：kicker="${outlineItem.kicker}"，chapterTag="${outlineItem.chapterTag || outlineItem.kicker}"，title="${outlineItem.title}"${outlineItem.propLabel ? `，propLabel="${outlineItem.propLabel}"` : ""}${outlineItem.assetQuery ? `，assetQuery="${outlineItem.assetQuery}"` : ""}
 本幕目标：${outlineItem.goal}`;
-    return { system: STORY_SCENE_SYSTEM, user };
+    const sceneSys =
+      ctx.subject === "chinese"
+        ? CHINESE_SCENE_SYSTEM
+        : ctx.subject === "math"
+          ? MATH_SCENE_SYSTEM
+          : ctx.subject === "english"
+            ? ENGLISH_SCENE_SYSTEM
+            : STORY_SCENE_SYSTEM;
+    return { system: sceneSys, user };
   }
 
   if (tpl === "cinematic") {

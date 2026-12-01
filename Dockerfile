@@ -18,7 +18,8 @@ ENV NODE_ENV=production \
     APP_STORAGE_DIR=/app/storage
 
 WORKDIR /app
-COPY --chown=node:node server.js motion-schema.js edge-tts.js qwen-image.js web-search.js canvas-sandbox.js rag.js workflow.js ./
+COPY --chown=node:node server.js motion-schema.js edge-tts.js qwen-image.js web-search.js canvas-sandbox.js visual-asset-rag.js rag.js workflow.js ./
+COPY --chown=node:node assets ./assets
 COPY --chown=node:node lucide-unify.js mdrender.js skilltree-data.js vortex.js ./
 COPY --chown=node:node *.html ./
 COPY --chown=node:node skill/index.html ./skill/

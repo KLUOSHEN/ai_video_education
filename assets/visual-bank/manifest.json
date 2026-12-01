@@ -1,0 +1,290 @@
+[
+  {
+    "id": "sprite-chicken",
+    "title": "小鸡 / 公鸡 / 母鸡",
+    "sprite": "chicken",
+    "subject": "math",
+    "category": "animal",
+    "styleTags": ["pixel", "farm", "rpg", "cards", "isotype", "clay"],
+    "keywords": ["鸡", "小鸡", "公鸡", "母鸡", "鸡兔", "鸡腿", "chicken", "hen", "chick", "rooster"]
+  },
+  {
+    "id": "sprite-rabbit",
+    "title": "小兔 / 兔子",
+    "sprite": "rabbit",
+    "subject": "math",
+    "category": "animal",
+    "styleTags": ["pixel", "farm", "rpg", "cards", "isotype", "clay"],
+    "keywords": ["兔", "兔子", "小兔", "白兔", "兔腿", "rabbit", "bunny", "hare"]
+  },
+  {
+    "id": "sprite-goose",
+    "title": "白鹅 / 咏鹅",
+    "sprite": "goose",
+    "subject": "chinese",
+    "category": "animal",
+    "styleTags": ["gufeng", "ink-paper", "qinghua", "scroll"],
+    "keywords": ["鹅", "白鹅", "大白鹅", "咏鹅", "曲项向天歌", "goose", "swan"]
+  },
+  {
+    "id": "sprite-straw-boat",
+    "title": "草船 / 战船",
+    "sprite": "straw-boat",
+    "subject": "chinese",
+    "category": "history",
+    "styleTags": ["gufeng", "ink-paper", "scroll", "dunhuang"],
+    "keywords": ["草船", "草船借箭", "战船", "木船", "船", "小船", "渔船", "孤舟", "boat", "ship"]
+  },
+  {
+    "id": "sprite-arrow",
+    "title": "羽箭 / 射箭",
+    "sprite": "arrow",
+    "subject": "chinese",
+    "category": "history",
+    "styleTags": ["gufeng", "ink-paper", "scroll", "pixel"],
+    "keywords": ["箭", "羽箭", "十万支箭", "借箭", "弓箭", "arrow", "bow"]
+  },
+  {
+    "id": "sprite-zhuge",
+    "title": "诸葛亮 / 智者",
+    "sprite": "zhuge",
+    "subject": "chinese",
+    "category": "history",
+    "styleTags": ["gufeng", "ink-paper", "scroll", "dunhuang"],
+    "keywords": ["诸葛亮", "孔明", "周瑜", "军师", "羽扇", "丞相", "古人", "诗人", "李白", "杜甫", "孔子", "zhuge", "strategist"]
+  },
+  {
+    "id": "sprite-cat",
+    "title": "小猫 / Cat",
+    "sprite": "cat",
+    "subject": "english",
+    "category": "animal",
+    "styleTags": ["clay", "variety", "journal", "memphis", "sketch"],
+    "keywords": ["猫", "小猫", "猫咪", "cat", "kitty", "kitten", "hat"]
+  },
+  {
+    "id": "sprite-dog",
+    "title": "小狗 / Dog",
+    "sprite": "dog",
+    "subject": "english",
+    "category": "animal",
+    "styleTags": ["clay", "variety", "journal", "memphis", "sketch"],
+    "keywords": ["狗", "小狗", "狗狗", "dog", "puppy", "pet"]
+  },
+  {
+    "id": "sprite-frog",
+    "title": "青蛙 / 小蝌蚪",
+    "sprite": "frog",
+    "subject": "chinese",
+    "category": "animal",
+    "styleTags": ["ink-paper", "farm", "clay", "sketch"],
+    "keywords": ["青蛙", "蛙", "小蝌蚪", "池塘", "荷叶", "frog", "toad"]
+  },
+  {
+    "id": "sprite-panda",
+    "title": "熊猫 / Panda",
+    "sprite": "panda",
+    "subject": "english",
+    "category": "animal",
+    "styleTags": ["ink-paper", "clay", "variety", "sketch"],
+    "keywords": ["熊猫", "大熊猫", "竹子", "panda", "bear"]
+  },
+  {
+    "id": "sprite-bird",
+    "title": "小鸟 / 春晓",
+    "sprite": "bird",
+    "subject": "chinese",
+    "category": "animal",
+    "styleTags": ["ink-paper", "qinghua", "clay", "sketch"],
+    "keywords": ["鸟", "小鸟", "啼鸟", "喜鹊", "乌鸦", "飞鸟", "bird", "sparrow"]
+  },
+  {
+    "id": "sprite-fish",
+    "title": "小鱼 / 游鱼",
+    "sprite": "fish",
+    "subject": "english",
+    "category": "animal",
+    "styleTags": ["qinghua", "clay", "farm", "sketch"],
+    "keywords": ["鱼", "小鱼", "金鱼", "鲤鱼", "fish"]
+  },
+  {
+    "id": "sprite-bee",
+    "title": "小蜜蜂 / Bee",
+    "sprite": "bee",
+    "subject": "english",
+    "category": "animal",
+    "styleTags": ["clay", "farm", "variety", "memphis"],
+    "keywords": ["蜜蜂", "小蜜蜂", "蜂", "bee", "honey"]
+  },
+  {
+    "id": "sprite-apple",
+    "title": "红苹果 / Apple",
+    "sprite": "apple",
+    "subject": "english",
+    "category": "fruit",
+    "styleTags": ["clay", "farm", "variety", "isotype", "sketch"],
+    "keywords": ["苹果", "红苹果", "分苹果", "水果", "apple", "fruit"]
+  },
+  {
+    "id": "sprite-banana",
+    "title": "黄香蕉 / Banana",
+    "sprite": "banana",
+    "subject": "english",
+    "category": "fruit",
+    "styleTags": ["clay", "variety", "memphis", "sketch"],
+    "keywords": ["香蕉", "banana", "yellow"]
+  },
+  {
+    "id": "sprite-orange",
+    "title": "橙子 / Orange",
+    "sprite": "orange",
+    "subject": "english",
+    "category": "fruit",
+    "styleTags": ["clay", "farm", "variety", "isotype"],
+    "keywords": ["橙子", "橘子", "orange", "citrus"]
+  },
+  {
+    "id": "sprite-strawberry",
+    "title": "草莓 / Strawberry",
+    "sprite": "strawberry",
+    "subject": "english",
+    "category": "fruit",
+    "styleTags": ["clay", "journal", "variety", "sketch"],
+    "keywords": ["草莓", "strawberry", "berry"]
+  },
+  {
+    "id": "sprite-pear",
+    "title": "大梨 / 孔融让梨",
+    "sprite": "pear",
+    "subject": "chinese",
+    "category": "fruit",
+    "styleTags": ["gufeng", "ink-paper", "scroll", "farm"],
+    "keywords": ["梨", "大梨", "孔融让梨", "融四岁", "能让梨", "pear"]
+  },
+  {
+    "id": "sprite-moon",
+    "title": "明月 / 静夜思",
+    "sprite": "moon",
+    "subject": "chinese",
+    "category": "nature",
+    "styleTags": ["gufeng", "ink-paper", "qinghua", "dunhuang", "scroll"],
+    "keywords": ["月", "月亮", "明月", "静夜思", "举头望明月", "床前明月光", "月夜", "moon", "night"]
+  },
+  {
+    "id": "sprite-mountain",
+    "title": "青山 / 庐山瀑布",
+    "sprite": "mountain",
+    "subject": "chinese",
+    "category": "nature",
+    "styleTags": ["ink-paper", "qinghua", "scroll", "dunhuang"],
+    "keywords": ["山", "青山", "高山", "庐山", "瀑布", "登鹳雀楼", "mountain", "hill", "waterfall"]
+  },
+  {
+    "id": "sprite-lantern",
+    "title": "红灯笼 / 古风城门",
+    "sprite": "lantern",
+    "subject": "chinese",
+    "category": "culture",
+    "styleTags": ["gufeng", "dunhuang", "scroll"],
+    "keywords": ["灯笼", "红灯笼", "元宵", "春节", "古风", "客栈", "lantern"]
+  },
+  {
+    "id": "sprite-scroll-book",
+    "title": "竹简书卷 / 典籍",
+    "sprite": "scroll-book",
+    "subject": "chinese",
+    "category": "culture",
+    "styleTags": ["gufeng", "ink-paper", "scroll", "qinghua"],
+    "keywords": ["书", "书卷", "古诗", "成语", "典故", "论语", "史记", "三国", "汉字", "book", "scroll"]
+  },
+  {
+    "id": "sprite-tree",
+    "title": "大树 / 植树问题",
+    "sprite": "tree",
+    "subject": "math",
+    "category": "nature",
+    "styleTags": ["farm", "isotype", "ink-paper", "sketch"],
+    "keywords": ["树", "大树", "植树", "种树", "森林", "守株待兔", "木", "tree", "forest", "wood"]
+  },
+  {
+    "id": "sprite-bridge",
+    "title": "小桥 / 过桥问题",
+    "sprite": "bridge",
+    "subject": "chinese",
+    "category": "nature",
+    "styleTags": ["ink-paper", "qinghua", "scroll", "farm"],
+    "keywords": ["桥", "小桥", "流水", "赵州桥", "渡河", "bridge", "river"]
+  },
+  {
+    "id": "sprite-candy",
+    "title": "糖果 / 分糖果",
+    "sprite": "candy",
+    "subject": "math",
+    "category": "object",
+    "styleTags": ["clay", "variety", "farm", "memphis"],
+    "keywords": ["糖", "糖果", "棒棒糖", "candy", "sweet"]
+  },
+  {
+    "id": "sprite-coin",
+    "title": "金币 / 赏金",
+    "sprite": "coin",
+    "subject": "math",
+    "category": "object",
+    "styleTags": ["pixel", "rpg", "gufeng", "cards"],
+    "keywords": ["金币", "硬币", "钱", "零花钱", "五十金", "十金", "coin", "money", "gold"]
+  },
+  {
+    "id": "sprite-block",
+    "title": "积木 / 立方体",
+    "sprite": "block",
+    "subject": "math",
+    "category": "object",
+    "styleTags": ["pixel", "isotype", "cards", "clay"],
+    "keywords": ["积木", "方块", "正方体", "凑十法", "加减", "乘法", "分数", "几何", "图形", "block", "cube"]
+  },
+  {
+    "id": "sprite-sun",
+    "title": "太阳 / Sun",
+    "sprite": "sun",
+    "subject": "english",
+    "category": "nature",
+    "styleTags": ["clay", "sketch", "variety", "farm"],
+    "keywords": ["太阳", "阳光", "晴天", "早晨", "sun", "sunny", "morning"]
+  },
+  {
+    "id": "sprite-rainbow",
+    "title": "彩虹 / 颜色",
+    "sprite": "rainbow",
+    "subject": "english",
+    "category": "nature",
+    "styleTags": ["clay", "variety", "memphis", "sketch"],
+    "keywords": ["彩虹", "颜色", "七彩", "红橙黄绿", "rainbow", "color", "colour"]
+  },
+  {
+    "id": "sprite-rocket",
+    "title": "小火箭 / 探索",
+    "sprite": "rocket",
+    "subject": "math",
+    "category": "object",
+    "styleTags": ["pixel", "rpg", "memphis", "neon-cyber"],
+    "keywords": ["火箭", "飞船", "太空", "星球", "速度", "rocket", "space"]
+  },
+  {
+    "id": "sprite-trophy",
+    "title": "金奖杯 / 通关",
+    "sprite": "trophy",
+    "subject": "math",
+    "category": "object",
+    "styleTags": ["pixel", "rpg", "variety", "cards"],
+    "keywords": ["奖杯", "通关", "胜利", "冠军", "答对了", "trophy", "win", "prize"]
+  },
+  {
+    "id": "sprite-star",
+    "title": "小星星 / Star",
+    "sprite": "star",
+    "subject": "english",
+    "category": "object",
+    "styleTags": ["clay", "variety", "journal", "pixel"],
+    "keywords": ["星星", "五角星", "小数点", "star", "sparkle"]
+  }
+]

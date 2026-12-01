@@ -32,6 +32,7 @@ storage/imgcache/*
 storage/pptx/*
 storage/pptx-build/*
 storage/images/*
+storage/visual-bank/*
 exports/*.mp4
 **/desktop.ini
 

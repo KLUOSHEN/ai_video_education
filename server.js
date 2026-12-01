@@ -15,6 +15,7 @@ const EDGE_TTS = require("./edge-tts");
 const QWEN_IMAGE = require("./qwen-image");
 const WEB_SEARCH = require("./web-search");
 const CANVAS_SANDBOX = require("./canvas-sandbox");
+const VISUAL_ASSET_RAG = require("./visual-asset-rag");
 loadEnv(path.join(__dirname, ".env"));
 // 检索增强生成(RAG)模块——文档切片/向量化/检索/持久化, 见 rag.js
 const rag = require("./rag");
@@ -432,6 +433,9 @@ function isPublicStaticPath(requestPath) {
   const parts = requestPath.split("/").filter(Boolean);
   if (parts.length === 1) {
     return PUBLIC_ROOT_FILES.has(parts[0]) || /^__next\.[\w.-]+\.txt$/.test(parts[0]);
+  }
+  if (parts[0] === "assets" && parts[1] === "visual-bank" && /\.(png|jpe?g|webp|svg)$/i.test(parts[parts.length - 1])) {
+    return true;
   }
   return PUBLIC_NESTED_FILES.has(parts.join("/")) || PUBLIC_ROOT_DIRECTORIES.has(parts[0]);
 }
@@ -1452,6 +1456,7 @@ async function generateMotionLessonStaged(query, persona, style, taskId, onProgr
             : i === 0 ? "title-hero" : i === 1 ? "flow-graph" : i === 2 ? "compare-cards" : "title-hero",
       world: String(sc.world || "gate-crowd").trim(),
       propLabel: String(sc.propLabel || "").slice(0, 18),
+      assetQuery: String(sc.assetQuery || "").slice(0, 80),
       visualKind: vk,
       needImage: Boolean(sc.needImage ?? sc.need_image) || vk === "hero-art",
       goal: String(sc.goal || sc.title || "").slice(0, 240),
@@ -1578,6 +1583,16 @@ async function generateMotionSceneImages(taskId, lesson, onProgress) {
         const file = path.join("images", `mi-${String(taskId).slice(0, 8)}-${batchId}-s${job.si}.${res.ext}`);
         await fs.writeFile(path.join(STORAGE_DIR, file), res.buf);
         lesson.scenes[job.si].props.imageUrl = publicAsset(file);
+        try {
+          await VISUAL_ASSET_RAG.registerGeneratedAsset({
+            storageDir: STORAGE_DIR,
+            query: `${lesson.topic || ""} ${job.prompt}`.trim(),
+            fileRelPath: file,
+            subject: lesson.subject,
+            style: lesson.vibeStyle,
+            source: "qwen-image",
+          });
+        } catch {}
         log("motion.image.scene_ok", { taskId, si: job.si, model: res.model, bytes: res.buf.length });
       } catch (e) {
         failed++;
@@ -1624,12 +1639,26 @@ async function deepseekTtsWav(text, voice) {
 }
 
 // 纯代码动画逐拍配音：默认使用免费微软 Edge-TTS（含真实 WordBoundary 词级时间戳）；完整保留 DeepSeek 官方 TTS 可选
+function isEnglishPrimaryBeatText(text) {
+  const s = String(text || "");
+  const asciiCount = (s.match(/[A-Za-z]/g) || []).length;
+  const cjkCount = (s.match(/[\u4e00-\u9fff]/g) || []).length;
+  const total = asciiCount + cjkCount;
+  return total > 0 && asciiCount / total >= 0.55;
+}
+
 async function createMotionCoursewareTTS(taskId, lesson, rawVoice, onProgress) {
   const jobs = [];
   (lesson.scenes || []).forEach((sc, si) => {
     (sc.beats || []).forEach((b, bi) => {
       if (String(b.narration || "").trim()) {
-        jobs.push({ si, bi, text: b.narration, speaker: b.speaker || b.action?.speaker || null });
+        jobs.push({
+          si,
+          bi,
+          text: b.narration,
+          speaker: b.speaker || b.action?.speaker || null,
+          speakLang: b.action?.speakLang || null,
+        });
       }
     });
   });
@@ -1648,6 +1677,9 @@ async function createMotionCoursewareTTS(taskId, lesson, rawVoice, onProgress) {
   const batchId = Date.now().toString(36);
   const out = {};
   let failed = 0;
+  const isKindergarten = lesson.grade === "kindergarten";
+  const defaultRate = isKindergarten ? "-8%" : "+4%";
+  const defaultPitch = isKindergarten ? "+4Hz" : "+0Hz";
 
   if (choice.provider === "edge") {
     await EDGE_TTS.calibrateClockSkew(false);
@@ -1659,12 +1691,23 @@ async function createMotionCoursewareTTS(taskId, lesson, rawVoice, onProgress) {
         const k = cursor++;
         const job = jobs[k];
         try {
-          const beatVoice = job.speaker === "kohai"
-            ? "zh-CN-YunxiNeural"
-            : job.speaker === "senpai"
-              ? "zh-CN-XiaoxiaoNeural"
-              : choice.voice;
-          const edgeRes = await EDGE_TTS.synthesizeEdgeTts(job.text, { voice: beatVoice });
+          const useEnglishChild =
+            lesson.subject === "english" &&
+            (job.speakLang === "en" || isEnglishPrimaryBeatText(job.text));
+          const beatVoice = useEnglishChild
+            ? "en-US-AnaNeural"
+            : job.speaker === "kohai"
+              ? "zh-CN-YunxiNeural"
+              : job.speaker === "senpai"
+                ? "zh-CN-XiaoxiaoNeural"
+                : choice.voice;
+          const beatRate = useEnglishChild ? "-6%" : defaultRate;
+          const beatPitch = useEnglishChild ? "+0Hz" : defaultPitch;
+          const edgeRes = await EDGE_TTS.synthesizeEdgeTts(job.text, {
+            voice: beatVoice,
+            rate: beatRate,
+            pitch: beatPitch,
+          });
           const file = path.join("audio", `mv-${String(taskId).slice(0, 8)}-${batchId}-s${job.si}-b${job.bi}.mp3`);
           await fs.writeFile(path.join(STORAGE_DIR, file), edgeRes.buf);
           out[`${job.si}-${job.bi}`] = {
@@ -2220,10 +2263,11 @@ async function api(req, res, url, id) {
       {
         status: "ok",
         service: "ai-learning-studio",
-        engineVersion: "vibe-5.0",
+        engineVersion: "vibe-6.0",
         capabilities: {
           format: 3,
           directorPro: true,
+          visualAssetRag: true,
           vibeStyles: MOTION_SCHEMA.VIBE_STYLES,
           webSearch: WEB_SEARCH.hasDeepSeekSearchKey(),
           qwenImage: QWEN_IMAGE.hasQwenImageKey(),
@@ -2232,6 +2276,21 @@ async function api(req, res, url, id) {
       },
       id,
     );
+  if (route === "/assets/stats" && req.method === "GET") {
+    return send(res, 200, { data: VISUAL_ASSET_RAG.getAssetBankStats(STORAGE_DIR), requestId: id }, id);
+  }
+  if (route === "/assets/search" && req.method === "GET") {
+    const q = url.searchParams.get("q") || "";
+    const subject = url.searchParams.get("subject") || undefined;
+    const style = url.searchParams.get("style") || undefined;
+    const items = VISUAL_ASSET_RAG.searchLocalAssets(q, {
+      storageDir: STORAGE_DIR,
+      subject,
+      style,
+      limit: 12,
+    });
+    return send(res, 200, { data: { items }, requestId: id }, id);
+  }
   auth(req);
   if (route === "/metrics" && req.method === "GET")
     return send(
@@ -2376,6 +2435,16 @@ async function api(req, res, url, id) {
             })
             .catch(() => {});
         }, styleMode, { vibeStyle, subject, grade, enableWebSearch });
+        let assetStats = { spriteHits: 0, localHits: 0, webHits: 0 };
+        try {
+          assetStats = await VISUAL_ASSET_RAG.resolveLessonVisualAssets(lesson, {
+            storageDir: STORAGE_DIR,
+            enableWebFetch: enableWebSearch,
+            log,
+          });
+        } catch (ragErr) {
+          log("visual_rag.error", { taskId, message: ragErr.message });
+        }
         const hasImageJobs = enableImages && QWEN_IMAGE.hasQwenImageKey() && (lesson.scenes || []).some((s) => s?.props?.imagePrompt && !s?.props?.imageUrl);
         if (hasImageJobs) {
           const imgTotal = (lesson.scenes || []).filter((s) => s?.props?.imagePrompt && !s?.props?.imageUrl).slice(0, 3).length;
@@ -2383,6 +2452,7 @@ async function api(req, res, url, id) {
             lesson,
             pages: buildMotionPagesMirror(lesson),
             model,
+            assetStats,
             imagesTotal: imgTotal,
             imagesDone: 0,
             progress: 56,
@@ -2404,6 +2474,7 @@ async function api(req, res, url, id) {
           lesson,
           pages,
           model,
+          assetStats,
           ...(tokenUsage ? { tokenUsage } : {}),
           progress: voice === "none" ? 96 : ttsBaseProgress,
           status: voice === "none" ? "generating_images" : "generating_tts",
