@@ -1,11 +1,12 @@
 # syntax=docker/dockerfile:1
 FROM node:20-bookworm-slim AS web-build
 
+ARG NPM_REGISTRY=https://registry.npmmirror.com
 ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN sed -i 's|https://registry.npmjs.org|https://registry.npmmirror.com|g' package-lock.json \
-    && npm ci --no-audit --no-fund --registry=https://registry.npmmirror.com
+RUN sed -i "s|https://registry.npmjs.org|${NPM_REGISTRY}|g" package-lock.json \
+    && npm ci --no-audit --no-fund --registry="${NPM_REGISTRY}"
 COPY app ./app
 COPY components ./components
 COPY public ./public
@@ -17,6 +18,9 @@ COPY scripts/sync-openmoji-bank.mjs ./scripts/sync-openmoji-bank.mjs
 RUN APP_STORAGE_DIR=/app/seed-storage node scripts/sync-openmoji-bank.mjs || mkdir -p /app/seed-storage/visual-bank
 
 FROM node:20-bookworm-slim AS runtime
+
+LABEL org.opencontainers.image.source="https://github.com/KLUOSHEN/ai_video_education"
+LABEL org.opencontainers.image.licenses="Apache-2.0"
 
 ENV NODE_ENV=production \
     PORT=3000 \
