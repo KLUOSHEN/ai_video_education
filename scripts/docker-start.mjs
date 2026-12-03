@@ -24,9 +24,21 @@ function ensureSeeded() {
   }
 
   const targetRag = path.join(DATA_DIR, "rag-index.json");
-  if (!fs.existsSync(targetRag) && fs.existsSync(path.join(SEED_DATA, "rag-index.json"))) {
-    fs.cpSync(SEED_DATA, DATA_DIR, { recursive: true, force: false });
-    console.log("[docker-start] 已初始化 RAG 种子索引到", DATA_DIR);
+  const targetVec = path.join(DATA_DIR, "rag-index.vectors.bin");
+  const seedRag = path.join(SEED_DATA, "rag-index.json");
+  if (fs.existsSync(seedRag)) {
+    let needSeedRag = !fs.existsSync(targetRag);
+    if (!needSeedRag) {
+      try {
+        const existing = fs.readFileSync(targetRag, "utf8");
+        if (existing.includes("深度探索Linux操作系统")) needSeedRag = true;
+      } catch {}
+    }
+    if (needSeedRag) {
+      fs.copyFileSync(seedRag, targetRag);
+      if (fs.existsSync(targetVec)) fs.rmSync(targetVec, { force: true });
+      console.log("[docker-start] 已初始化/升级 K12 少儿 RAG 种子知识库到", DATA_DIR);
+    }
   }
 
   const targetOm = path.join(STORAGE_DIR, "visual-bank", "openmoji-index.json");

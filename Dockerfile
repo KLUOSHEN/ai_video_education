@@ -41,7 +41,7 @@ COPY --chown=node:node skill/index.html ./skill/
 COPY --chown=node:node skilltree-app/generate.html skilltree-app/lucide-unify.js skilltree-app/skilltree-data.js skilltree-app/skilltree.html ./skilltree-app/
 COPY --chown=node:node shu/icon.svg shu/index.html shu/lucide-unify.js shu/manifest.json shu/skilltree-data.js shu/sw.js shu/专升本高数技能树.html ./shu/
 COPY --chown=node:node mouse-controlled-gecko/fostindex.html ./mouse-controlled-gecko/
-COPY --chown=node:node data/rag-index.json data/rag-index.vectors.bin ./seed-data/
+COPY --chown=node:node data/rag-index.json ./seed-data/
 COPY --chown=node:node --from=web-build /app/out ./out
 COPY --chown=node:node --from=web-build /app/seed-storage ./seed-storage
 

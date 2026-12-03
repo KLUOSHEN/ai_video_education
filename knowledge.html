@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>栈知映 · 知识库智能问答 (RAG)</title>
+<title>栈知映 · 少儿语数英知识问答</title>
 <script src="mdrender.js"></script>
 <style>
   :root {
@@ -213,18 +213,21 @@
     <div class="brand">
       <a class="back" href="/search.html">← 返回</a>
       <div>
-        <h1>知识库智能问答</h1>
-        <div class="sub">检索增强生成 · 基于讲义/教材的 RAG 答疑</div>
+        <h1>少儿语数英知识问答</h1>
+        <div class="sub">面向幼儿园与小学生 · 基于启蒙知识库的温柔 RAG 答疑</div>
       </div>
     </div>
-    <span class="mode-tag" id="modeTag">…</span>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <a class="btn primary" href="/motion-stage" style="display:inline-flex;align-items:center;text-decoration:none;">🎬 少儿动画工坊</a>
+      <span class="mode-tag" id="modeTag">…</span>
+    </div>
   </header>
 
   <main class="main">
     <!-- 左侧:知识库管理 -->
     <aside class="kb-panel" id="kbPanel">
       <div class="kb-head">
-        <h2>📚 领域知识库</h2>
+        <h2>📚 少儿启蒙知识库</h2>
         <div class="kb-stats">
           <div class="stat-box"><b id="docCount">0</b><span>文档</span></div>
           <div class="stat-box"><b id="chunkCount">0</b><span>知识片段</span></div>
@@ -234,17 +237,17 @@
         <input type="text" id="docTitle" placeholder="文档标题(可选)" maxlength="60">
       </div>
       <div class="upload-row">
-        <input type="text" id="docCategory" placeholder="分类(如: 数据结构)" maxlength="20">
+        <input type="text" id="docCategory" placeholder="分类(如: 语文/数学/英语)" maxlength="20">
         <select id="docSourceType">
           <option value="">来源类型</option>
+          <option>启蒙绘本</option>
+          <option>古诗典故</option>
+          <option>趣味题库</option>
           <option>教材讲义</option>
-          <option>学术论文</option>
-          <option>行业标准</option>
-          <option>专业数据库</option>
         </select>
       </div>
       <div class="upload-row">
-        <input type="text" id="docSourceLoc" placeholder="来源位置/出处(如 教材第3章)" maxlength="40">
+        <input type="text" id="docSourceLoc" placeholder="来源/出处(如 人教版小学语文)" maxlength="40">
       </div>
       <div class="upload-actions">
         <button class="btn" onclick="document.getElementById('fileInput').click()">📄 选择文件</button>
@@ -272,17 +275,18 @@
       </div>
       <div class="chat-scroll" id="chatScroll">
         <div class="qa-empty" id="qaEmpty">
-          <div class="big">🔍</div>
-          <div>向知识库提问，AI 将检索讲义片段并基于证据作答<br>也可以试试下面的示例问题：</div>
+          <div class="big">🌈</div>
+          <div>向栈知映少儿知识库提问，AI 老师会查阅启蒙手册并温柔讲给你听！<br>也可以点下面这些小朋友最爱问的问题：</div>
           <div class="ex-chips">
-            <button class="ex-chip" onclick="askExample('遍历列表时删除元素为什么会出错？')">遍历列表时删除元素为什么会出错？</button>
-            <button class="ex-chip" onclick="askExample('二叉树的中序遍历是什么顺序？')">二叉树的中序遍历是什么顺序？</button>
-            <button class="ex-chip" onclick="askExample('什么是大模型幻觉，RAG 如何解决？')">什么是大模型幻觉，RAG 如何解决？</button>
+            <button class="ex-chip" onclick="askExample('孔融让梨的故事讲了什么道理？')">🍐 孔融让梨的故事讲了什么道理？</button>
+            <button class="ex-chip" onclick="askExample('鸡兔同笼的抬腿法怎么一步步算？')">🐇 鸡兔同笼的抬腿法怎么一步步算？</button>
+            <button class="ex-chip" onclick="askExample('自然拼读里 C-A-T 和 Magic E 怎么拼读？')">🐱 自然拼读 C-A-T 和 Magic E 怎么读？</button>
+            <button class="ex-chip" onclick="askExample('《咏鹅》和《静夜思》各描绘了什么画面？')">🦢 《咏鹅》和《静夜思》描绘了什么画面？</button>
           </div>
         </div>
       </div>
       <div class="ask-row">
-        <input id="askInput" placeholder="基于知识库提问…" onkeydown="if(event.key==='Enter')ask()">
+        <input id="askInput" placeholder="输入语文古诗、数学趣题或英语单词问题，例如：鸡兔同笼怎么算？" onkeydown="if(event.key==='Enter')ask()">
         <button class="ask-btn" id="askBtn" onclick="ask()">问 AI</button>
       </div>
     </section>
@@ -311,9 +315,9 @@ async function api(path, opts) {
 
 /* 来源类型 → 徽章样式类 */
 function badgeCls(t) {
-  if (t === '教材讲义') return 'b-textbook';
-  if (t === '学术论文') return 'b-paper';
-  if (t === '行业标准') return 'b-standard';
+  if (t === '教材讲义' || t === '启蒙绘本') return 'b-textbook';
+  if (t === '学术论文' || t === '古诗典故') return 'b-paper';
+  if (t === '行业标准' || t === '趣味题库') return 'b-standard';
   if (t === '专业数据库') return 'b-database';
   return 'b-plain';
 }
@@ -436,8 +440,10 @@ async function doIngest() {
 }
 
 async function delDoc(id) {
+  if (!confirm('确定要从知识库删除这份资料吗？')) return;
   try {
     await api('/api/v1/knowledge/delete', { method: 'POST', body: JSON.stringify({ id: id }) });
+    toast('已删除文档');
     await refreshKB();
   } catch (e) { toast('删除失败: ' + e.message); }
 }
@@ -514,8 +520,13 @@ function renderAnswer(msg, ms) {
           '<div class="txt">' + esc(s.text) + '</div></div></div>';
       }).join('') + '</div>';
   }
+  var qForAnim = msg.query || '';
+  var subForAnim = /[A-Za-z]{3,}|英语|拼读|phonics|there be/i.test(qForAnim) ? 'english' : /数学|鸡兔|加减|乘除|分数|小数|凑十|植树|恐龙/.test(qForAnim) ? 'math' : 'chinese';
+  var animLink = qForAnim
+    ? '<div style="margin-top:10px;"><a href="/motion-stage?q=' + encodeURIComponent(qForAnim) + '&subject=' + subForAnim + '&autogen=1" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:linear-gradient(135deg,#0284C7,#4F46E5);color:#fff;text-decoration:none;font-size:12px;font-weight:700;">🎬 把这个问题做成少儿动画</a></div>'
+    : '';
   div.querySelector('.bubble').innerHTML =
-    '<div class="time">AI 回答' + (ms ? ' · ' + (ms / 1000).toFixed(1) + 's' : '') + '</div>' + html + srcHtml;
+    '<div class="time">栈知映老师回答' + (ms ? ' · ' + (ms / 1000).toFixed(1) + 's' : '') + '</div>' + html + animLink + srcHtml;
   div.removeAttribute('id');
   scrollToBottom();
 }
@@ -532,12 +543,13 @@ function askExample(q) { $('askInput').value = q; ask(); }
 function clearChat() {
   chat = [];
   $('chatScroll').innerHTML =
-    '<div class="qa-empty" id="qaEmpty"><div class="big">🔍</div>' +
-    '<div>向知识库提问，AI 将检索讲义片段并基于证据作答<br>也可以试试下面的示例问题：</div>' +
+    '<div class="qa-empty" id="qaEmpty"><div class="big">🌈</div>' +
+    '<div>向栈知映少儿知识库提问，AI 老师会查阅启蒙手册并温柔讲给你听！<br>也可以点下面这些小朋友最爱问的问题：</div>' +
     '<div class="ex-chips">' +
-    '<button class="ex-chip" onclick="askExample(\'遍历列表时删除元素为什么会出错？\')">遍历列表时删除元素为什么会出错？</button>' +
-    '<button class="ex-chip" onclick="askExample(\'二叉树的中序遍历是什么顺序？\')">二叉树的中序遍历是什么顺序？</button>' +
-    '<button class="ex-chip" onclick="askExample(\'什么是大模型幻觉，RAG 如何解决？\')">什么是大模型幻觉，RAG 如何解决？</button>' +
+    '<button class="ex-chip" onclick="askExample(\'孔融让梨的故事讲了什么道理？\')">🍐 孔融让梨的故事讲了什么道理？</button>' +
+    '<button class="ex-chip" onclick="askExample(\'鸡兔同笼的抬腿法怎么一步步算？\')">🐇 鸡兔同笼的抬腿法怎么一步步算？</button>' +
+    '<button class="ex-chip" onclick="askExample(\'自然拼读里 C-A-T 和 Magic E 怎么拼读？\')">🐱 自然拼读 C-A-T 和 Magic E 怎么读？</button>' +
+    '<button class="ex-chip" onclick="askExample(\'《咏鹅》和《静夜思》各描绘了什么画面？\')">🦢 《咏鹅》和《静夜思》描绘了什么画面？</button>' +
     '</div></div>';
   $('clearChat').style.display = 'none';
 }
@@ -561,7 +573,7 @@ async function ask() {
   });
   try {
     var data = await api('/api/v1/knowledge/ask', { method: 'POST', body: JSON.stringify({ query: q, history: history }) });
-    var aiMsg = { role: 'assistant', content: data.answer, sources: data.sources || [] };
+    var aiMsg = { role: 'assistant', query: q, content: data.answer, sources: data.sources || [] };
     chat.push(aiMsg);
     renderAnswer(aiMsg, Date.now() - started);
   } catch (e) {

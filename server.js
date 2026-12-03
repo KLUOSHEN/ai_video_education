@@ -2660,6 +2660,19 @@ async function api(req, res, url, id) {
       }));
     return send(res, 200, { data: { items }, requestId: id }, id);
   }
+  if (route === "/motion/history" && req.method === "DELETE") {
+    const taskId = String(url.searchParams.get("task_id") || "").trim();
+    const clearAll = url.searchParams.get("all") === "1" || !taskId;
+    const before = store.data.coursewareTasks.length;
+    if (clearAll) {
+      store.data.coursewareTasks = store.data.coursewareTasks.filter((t) => (t.format || 3) !== 3);
+    } else {
+      store.data.coursewareTasks = store.data.coursewareTasks.filter((t) => t.id !== taskId);
+    }
+    const deleted = before - store.data.coursewareTasks.length;
+    await store.persist();
+    return send(res, 200, { data: { deleted, remaining: store.data.coursewareTasks.length }, requestId: id }, id);
+  }
   // 按知识点查最近一次生成的动画课程任务
   const videoTasksMatch = route.match(/^\/video\/tasks$/);
   if (videoTasksMatch && req.method === "GET") {
@@ -3993,12 +4006,12 @@ async function ragAskLLM(context, query, history = []) {
   const cfg = getDeepSeekConfig();
   if (!cfg.apiKey) throw new ApiError(503, "SERVICE_UNAVAILABLE", "未配置 DEEPSEEK_API_KEY");
   const system =
-    "你是「栈知映」助教的学科知识问答助手。请严格基于给定的「参考知识片段」作答, 用中文、结构清晰;\n" +
-    "1. 尽量引用参考片段中的事实, 不要脱离片段臆造;\n" +
-    "2. 若片段不足以回答, 明确说明「知识库中没有相关内容」, 再给出通用性建议;\n" +
-    "3. 用 Markdown: 公式用 $$/$ , 代码块标注语言, 适度使用列表与表格;\n" +
-    "4. 多轮对话时, 追问只针对最新问题深入, 不要重复已讲内容;\n" +
-    "5. 结尾不要添加「以上内容仅供参考」之外的多余免责声明。";
+    "你是「栈知映」面向幼儿园和小学生（3-12岁）的温柔语数英启蒙老师。请优先基于给定的「参考知识片段」用通俗生动、孩子和家长都能轻松看懂的中文作答：\n" +
+    "1. 优先引用参考片段里的古诗原句、典故、解题口诀或拼读规则，不要编造事实；\n" +
+    "2. 若参考片段未覆盖，请先温和提示「知识库里暂时没有收录这一条，老师用通俗方式给你讲一讲」，再给出适合少儿的清晰解答；\n" +
+    "3. 排版清晰友好：多用分点、小例子、比喻和朗朗上口的口诀，避免晦涩术语；\n" +
+    "4. 多轮追问时紧扣孩子最新问题深入解答，鼓励孩子继续提问；\n" +
+    "5. 结尾简短鼓励一句，不要堆砌多余免责声明。";
   const safeHistory = (Array.isArray(history) ? history : [])
     .slice(-6)
     .map((h) => ({

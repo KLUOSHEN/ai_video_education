@@ -674,6 +674,17 @@ test("POST /api/v1/motion/generate 创建 format:3 任务并可由 status 查询
     assert.equal(searchAssetRes.status, 200);
     const searchAssetJson = await searchAssetRes.json();
     assert.ok(searchAssetJson.data.items.some((it) => it.sprite === "chicken"));
+
+    // 验证 DELETE /api/v1/motion/history 真正删除服务端记录
+    const delOneRes = await fetch(`${baseUrl}/api/v1/motion/history?task_id=${encodeURIComponent(genJson.data.task_id)}`, {
+      method: "DELETE",
+    });
+    assert.equal(delOneRes.status, 200);
+    const delOneJson = await delOneRes.json();
+    assert.equal(delOneJson.data.deleted, 1);
+
+    const delAllRes = await fetch(`${baseUrl}/api/v1/motion/history?all=1`, { method: "DELETE" });
+    assert.equal(delAllRes.status, 200);
   } finally {
     await new Promise((resolve) => app.server.close(resolve));
     if (prevData === undefined) delete process.env.APP_DATA_DIR; else process.env.APP_DATA_DIR = prevData;

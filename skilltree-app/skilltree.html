@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>栈知映 · 技能树</title>
+<title>栈知映 · 少儿语数英成长技能树</title>
 <style>
   :root {
     /* primitive —— 对齐主页面 */
@@ -405,7 +405,7 @@
       </div>
     </div>
     <div class="controls">
-      <a class="gen-link" href="generate.html">⚡ AI 生成</a>
+      <a class="gen-link" href="/motion-stage">🎬 少儿动画工坊</a>
       <select id="treeSelect" aria-label="切换技能树"></select>
       <div class="legend">
         <span class="legend-item"><i class="dot not_started"></i>未学习</span>
@@ -481,10 +481,10 @@
   var nodeCountEl = document.getElementById('nodeCount');
   var edgeCountEl = document.getElementById('edgeCount');
 
-  /* ── 初始化下拉框(分组:编程方向 / 高数) ── */
+  /* ── 初始化下拉框(分组:小学成长 / 幼儿园启蒙) ── */
   var groups = {
-    '编程方向': ['frontend', 'backend', 'algorithm', 'ai-agent'],
-    '高数': Object.keys(TREES).filter(function (k) { return k.indexOf('ch') === 0; })
+    '🎒 小学成长 (6-12岁)': ['zh-primary', 'math-primary', 'en-primary'],
+    '🧸 幼儿园启蒙 (3-6岁)': ['zh-kindergarten', 'math-kindergarten', 'en-kindergarten']
   };
   Object.keys(groups).forEach(function (label) {
     var og = document.createElement('optgroup');
@@ -707,7 +707,8 @@
         '</div>' +
       '</div>' +
       statusActionsHtml(node) +
-      '<button class="gen-explain-btn" data-id="' + node.id + '" data-topic="' + String(node.title||'').replace(/"/g,'&quot;') + '" data-ctx="' + String([node.description, node.content, (node.key_concepts||[]).join('、')].filter(Boolean).join('；')).replace(/"/g,'&quot;') + '" onclick="window.genExplain(this)" style="display:block;width:100%;margin:12px 0 4px;padding:10px 12px;border-radius:10px;border:none;background:var(--primary,#4F6BF0);color:#fff;font-size:13px;font-weight:700;cursor:pointer;">✨ 生成知识点详解</button>' +
+      '<a href="/motion-stage?q=' + encodeURIComponent(node.title || '') + '&subject=' + encodeURIComponent((TREES[state.key] && TREES[state.key].tree && TREES[state.key].tree.subject) || 'chinese') + '&grade=' + encodeURIComponent((TREES[state.key] && TREES[state.key].tree && TREES[state.key].tree.grade) || 'primary') + '&autogen=1" style="display:block;width:100%;margin:12px 0 8px;padding:10px 12px;border-radius:10px;text-align:center;text-decoration:none;background:linear-gradient(135deg,#0284C7,#4F46E5);color:#fff;font-size:13.5px;font-weight:700;box-shadow:0 4px 14px rgba(79,70,229,0.28);">🎬 一键生成少儿动画课</a>' +
+      '<button class="gen-explain-btn" data-id="' + node.id + '" data-topic="' + String(node.title||'').replace(/"/g,'&quot;') + '" data-ctx="' + String([node.description, node.content, (node.key_concepts||[]).join('、')].filter(Boolean).join('；')).replace(/"/g,'&quot;') + '" onclick="window.genExplain(this)" style="display:block;width:100%;margin:4px 0 4px;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--primary-soft,#EEF2FF);color:var(--primary,#4F6BF0);font-size:13px;font-weight:700;cursor:pointer;">✨ AI 文字详解</button>' +
       '<div class="explain-out" style="margin:6px 0 12px;font-size:13px;line-height:1.7;color:var(--text-dim,#475569);"></div>' +
       (node.content ? '<section class="detail-section content"><h3>知识点内容</h3><p>' + node.content + '</p></section>' : '') +
       (node.description ? '<p class="detail-desc">' + node.description + '</p>' : '') +
