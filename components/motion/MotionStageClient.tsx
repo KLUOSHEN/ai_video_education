@@ -107,6 +107,8 @@ export const MotionStageClient: React.FC = () => {
   const [selectedStyle, setSelectedStyle] = useState<"auto" | VibeStyleId>(resolvedInitialStyle);
   const [genQuery, setGenQuery] = useState(initialQueryParam);
   const autoGenFiredRef = useRef(false);
+  const autoSubjectRef = useRef(initialSubjectParam === "auto" || (!initialSubjectParam && Boolean(initialQueryParam)));
+  const [autoDetectedInfo, setAutoDetectedInfo] = useState("");
 
   // Advanced Settings Drawer (kept tidy & out of the way!)
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -197,6 +199,8 @@ export const MotionStageClient: React.FC = () => {
   }, [isEmbed, refreshHistory]);
 
   const handleSelectSubject = useCallback((nextSub: K12Subject) => {
+    autoSubjectRef.current = false;
+    setAutoDetectedInfo("");
     setSubject(nextSub);
     setSelectedStyle("auto");
     const meta = SUBJECT_META[nextSub];
@@ -316,8 +320,9 @@ export const MotionStageClient: React.FC = () => {
       setGenProgress(5);
       setGenStageText("正在提交给 DeepSeek 动画工坊…");
 
+      const sendAutoSub = autoSubjectRef.current;
       const finalVoice =
-        subject === "chinese" && genVoice === "none" ? SUBJECT_META.chinese.defaultVoice : genVoice;
+        !sendAutoSub && subject === "chinese" && genVoice === "none" ? SUBJECT_META.chinese.defaultVoice : genVoice;
       if (subject === "chinese") setShowSubtitles(true);
 
       try {
@@ -326,14 +331,14 @@ export const MotionStageClient: React.FC = () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             query: q,
-            subject,
-            grade,
+            subject: sendAutoSub ? "auto" : subject,
+            grade: sendAutoSub && !initialGradeParam ? "auto" : grade,
             styleMode: genStyleMode,
             vibeStyle: selectedStyle,
             enableWebSearch: genWebSearch,
             enableImages: storybookMode || genImages,
             storybookMode,
-            voice: finalVoice,
+            voice: sendAutoSub ? "" : finalVoice,
             source: "motion-stage",
           }),
         });
@@ -341,6 +346,24 @@ export const MotionStageClient: React.FC = () => {
         if (!res.ok) throw new Error(payload?.error?.message || `HTTP ${res.status}`);
         const newTaskId = payload?.data?.task_id;
         if (!newTaskId) throw new Error("接口未返回 task_id");
+        const detSub = payload?.data?.subject;
+        if (detSub && detSub in SUBJECT_META) {
+          const typedSub = detSub as K12Subject;
+          setSubject(typedSub);
+          setGenVoice(payload.data.voice || SUBJECT_META[typedSub].defaultVoice);
+          if (SUBJECT_META[typedSub].requireVoiceAndSubtitles) setShowSubtitles(true);
+        }
+        const detGrade = payload?.data?.grade;
+        if (detGrade === "kindergarten" || detGrade === "primary") {
+          setGrade(detGrade);
+        }
+        const cls = payload?.data?.classification;
+        if (sendAutoSub && cls?.subjectLabel) {
+          setAutoDetectedInfo(
+            `✨ 已自动识别为：${cls.subjectIcon || ""} ${cls.subjectLabel} · ${cls.gradeLabel || ""}${cls.reason ? `（${cls.reason}）` : ""}`,
+          );
+        }
+        autoSubjectRef.current = false;
         setPreviewStyleOverride("auto");
         setActiveTaskId(newTaskId);
       } catch (err) {
@@ -349,7 +372,7 @@ export const MotionStageClient: React.FC = () => {
         setGenError(err instanceof Error ? err.message : "提交生成失败");
       }
     },
-    [genImages, genQuery, genStyleMode, genVoice, genWebSearch, generating, grade, selectedStyle, storybookMode, subject],
+    [genImages, genQuery, genStyleMode, genVoice, genWebSearch, generating, grade, initialGradeParam, selectedStyle, storybookMode, subject],
   );
 
   // 从首页/探索广场带参数跳转过来时自动启动生成
@@ -1107,6 +1130,12 @@ export const MotionStageClient: React.FC = () => {
                   {jsonOpen ? "收起 JSON" : "编辑 JSON"}
                 </button>
               </div>
+            </div>
+          )}
+
+          {autoDetectedInfo && (
+            <div style={{ padding: "6px 11px", borderRadius: 10, background: "rgba(56, 189, 248, 0.12)", border: "1px solid rgba(56, 189, 248, 0.34)", color: "#BAE6FD", fontSize: 12, fontWeight: 700 }}>
+              {autoDetectedInfo}
             </div>
           )}
 

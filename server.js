@@ -16,6 +16,7 @@ const QWEN_IMAGE = require("./qwen-image");
 const WEB_SEARCH = require("./web-search");
 const CANVAS_SANDBOX = require("./canvas-sandbox");
 const VISUAL_ASSET_RAG = require("./visual-asset-rag");
+const K12_CLASSIFIER = require("./k12-classifier");
 loadEnv(path.join(__dirname, ".env"));
 // 检索增强生成(RAG)模块——文档切片/向量化/检索/持久化, 见 rag.js
 const rag = require("./rag");
@@ -1900,13 +1901,12 @@ async function chatSolveLLM(query, history) {
   if (!cfg.apiKey)
     throw new ApiError(503, "SERVICE_UNAVAILABLE", "未配置 DEEPSEEK_API_KEY");
   const system =
-    '你是"栈知映"的 AI 解题导师，一名资深计算机科学教育专家，擅长把题目拆解成清晰、循序渐进的小步骤讲解。\n' +
+    '你是"栈知映"的少儿 K12 AI 助教老师，面向幼儿园（3-6岁）和小学生（6-12岁），精通小学语文、数学与英语启蒙教学。\n' +
     "输出规范：\n" +
-    "1. 使用 Markdown：代码块用 ``` 包裹并标注语言（如 ```python）；数学公式用 $...$（行内）或 $$...$$（独立成行）；\n" +
-    '2. 讲解结构：先一句话复述题目要点，再给出整体思路，然后分步骤推导（每一步说明"为什么这么做"），最后给出结论与检验方法；\n' +
-    '3. 若用户追问（如"为什么""再讲细一点""换个思路"），只针对追问深入，不要重复已讲内容；\n' +
-    "4. 适度使用 ### 小标题、列表与表格，避免大段堆砌文字；\n" +
-    "5. 全程使用中文，语气耐心、鼓励，鼓励用户继续提问。";
+    "1. 语言通俗生动、像温柔有趣的小学老师，多用生活实物或小动物举例子；\n" +
+    "2. 自动判断问题属于语文、数学还是英语，并采用对应学科的最佳讲法（语文讲字音诗意、数学分步算式与画图思路、英语带音标/拼读与例句）；\n" +
+    "3. 适度使用 ### 小标题、分步编号和简短口诀，数学算式可用 $...$ 清晰展示；\n" +
+    "4. 语气温暖鼓励，最后可以出一句小小思考题引导孩子互动。";
   const safeHistory = (Array.isArray(history) ? history : [])
     .slice(-8)
     .map((h) => {
@@ -1949,6 +1949,103 @@ function buildFallbackChatReply(query, history) {
   lines.push("", `**学习目标**：${plan.learningGoal}`);
   lines.push("", '> 提示：追问"为什么"或"再讲细一点"，可继续深入讲解。');
   return lines.join("\n");
+}
+
+function buildFallbackIllustratedQA(query, cls) {
+  const sub = cls?.subject || "chinese";
+  const isKg = cls?.grade === "kindergarten";
+  const cleanQ = String(query || "").trim();
+  if (sub === "math") {
+    return {
+      title: `🔢 数学小课堂：${cleanQ.slice(0, 26)}`,
+      greeting: isKg ? "嗨，小宝贝！我们一起用积木和水果来数一数！" : "嗨，小数学家！我们用画图和分步算式来破案吧！",
+      directAnswer: "这道题属于小学数学思维问题：先把题目里的数字和单位圈出来，再一步步列式计算就能轻松搞定！",
+      steps: [
+        { heading: "1. 找一找已知条件", body: `先读清楚「${cleanQ.slice(0, 36)}」里一共有哪些数字、谁和谁在比较或分配。`, highlight: "关键：圈数字 + 看单位", visualQuery: "苹果 数字 积木" },
+        { heading: "2. 画图拆解过程", body: "把抽象的数量想成可爱的小苹果或小恐龙排排队，加减乘除一眼就能看明白。", highlight: "方法：实物画图 / 列表", visualQuery: "恐龙 西瓜 计数" },
+        { heading: "3. 列式计算并检验", body: "列出算式算出结果后，把答案放回原题里再验算一遍，确认数字完全对得上！", highlight: "好习惯：算完验一验", visualQuery: "奖杯 对勾 星星" },
+      ],
+      memoryTip: "读题先圈数，画图好理解，算完验一验，满分跑不掉！",
+      miniQuiz: {
+        question: "做数学应用题时，第一步最好先做什么？",
+        options: ["先圈出关键数字并理解题意", "随便猜一个数字", "不看单位直接瞎算"],
+        answerIndex: 0,
+        explain: "先圈出数字和关键词，看清求什么，才能列出正确的算式哦！",
+      },
+      aiImagePrompt: `卡通可爱数学绘本插画，小动物和水果帮小朋友数数做题：${cleanQ.slice(0, 40)}`,
+    };
+  }
+  if (sub === "english") {
+    return {
+      title: `🔤 英语快乐屋：${cleanQ.slice(0, 26)}`,
+      greeting: isKg ? "Hello! 跟着黏土熊 Bubu 一起开心学英语吧！" : "Hi there! 今天我们用自然拼读和情景例句记住它！",
+      directAnswer: "学英语最重要的是把字母发音、画面联想和简单例句连在一起，张嘴多读两遍就会啦！",
+      steps: [
+        { heading: "1. 拆音节记发音", body: `针对「${cleanQ.slice(0, 36)}」，先把长单词拆成好读的小音节，跟着节拍慢速拼一拼。`, highlight: "Phonics：听音拼读", visualQuery: "字母 音符 说话" },
+        { heading: "2. 画面联想记词义", body: "在脑海里想象出对应的实物画面或小动物表情，不用死记硬背汉字解释。", highlight: "联想：画面 + 英文", visualQuery: "苹果 猫 彩虹" },
+        { heading: "3. 造个简单小句子", body: "把学到的词放进 I like ... 或 This is a ... 的句子里大声说出来！", highlight: "开口说：Daily English", visualQuery: "微笑 麦克风 星星" },
+      ],
+      memoryTip: "拆音读得准，画面记得牢，句子天天说，英语真简单！",
+      miniQuiz: {
+        question: "记英语单词时，哪种方法记得最牢固？",
+        options: ["结合发音、实物图片和简单例句一起记", "闭着眼睛只背字母顺序", "从来不读出声"],
+        answerIndex: 0,
+        explain: "声音+画面+例句三管齐下，大脑一下就能记住啦！",
+      },
+      aiImagePrompt: `超可爱3D黏土卡哇伊少儿英语绘本插画，关于${cleanQ.slice(0, 40)}`,
+    };
+  }
+  return {
+    title: `📖 语文小故事：${cleanQ.slice(0, 26)}`,
+    greeting: isKg ? "嗨，小朋友！快坐好，小书童墨墨给你讲故事啦！" : "嗨，小书虫！让我们走进画面里，一起读懂文字背后的道理吧！",
+    directAnswer: `关于「${cleanQ.slice(0, 36)}」，先看清楚故事发生在什么画面里，再记住重点字词和它想告诉我们的道理。`,
+    steps: [
+      { heading: "1. 想象画面读内容", body: "闭上眼睛想一想：这段话或这首诗里有哪些人物、景物和动作？", highlight: "阅读法：边读边画画面", visualQuery: "古书 月亮 大树" },
+      { heading: "2. 抓住重点字词", body: "把最关键的生字、动词或成语圈出来，读准字音，感受它传神的地方。", highlight: "识字：认字音记字义", visualQuery: "毛笔 书本 梨子" },
+      { heading: "3. 说出中心小道理", body: "合上书本，试着用自己的话给爸爸妈妈复述一遍，并说出你学到了什么。", highlight: "表达：会讲就会背", visualQuery: "红花 灯笼 奖杯" },
+    ],
+    memoryTip: "先想画面再识字，读通句子记道理，讲给家人听更牢！",
+    miniQuiz: {
+      question: "读语文故事或古诗时，怎样能理解得又快又深？",
+      options: ["边读边想象画面，用自己的话复述", "不理解意思只管飞快念完", "遇到生字直接跳过不查"],
+      answerIndex: 0,
+      explain: "脑海里有画面，心里懂道理，古诗和故事一下子就记住啦！",
+    },
+    aiImagePrompt: `东方温润少儿国风绘本插画，描绘：${cleanQ.slice(0, 40)}`,
+  };
+}
+
+function sanitizeIllustratedQA(raw, fallback) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const stepsIn = Array.isArray(src.steps) && src.steps.length ? src.steps : fallback.steps;
+  const steps = stepsIn.slice(0, 4).map((st, idx) => {
+    const fb = fallback.steps[idx % fallback.steps.length];
+    return {
+      heading: String(st?.heading || fb.heading).trim().slice(0, 48),
+      body: String(st?.body || fb.body).trim().slice(0, 260),
+      highlight: String(st?.highlight || fb.highlight || "").trim().slice(0, 48),
+      visualQuery: String(st?.visualQuery || st?.heading || fb.visualQuery || "").trim().slice(0, 48),
+    };
+  });
+  const mq = src.miniQuiz && typeof src.miniQuiz === "object" ? src.miniQuiz : fallback.miniQuiz;
+  const opts = Array.isArray(mq.options) && mq.options.length >= 2
+    ? mq.options.slice(0, 3).map((x) => String(x).trim().slice(0, 80)).filter(Boolean)
+    : fallback.miniQuiz.options;
+  const ansIdx = Number.isInteger(mq.answerIndex) && mq.answerIndex >= 0 && mq.answerIndex < opts.length ? mq.answerIndex : 0;
+  return {
+    title: String(src.title || fallback.title).trim().slice(0, 64),
+    greeting: String(src.greeting || fallback.greeting).trim().slice(0, 120),
+    directAnswer: String(src.directAnswer || fallback.directAnswer).trim().slice(0, 320),
+    steps,
+    memoryTip: String(src.memoryTip || fallback.memoryTip).trim().slice(0, 140),
+    miniQuiz: {
+      question: String(mq.question || fallback.miniQuiz.question).trim().slice(0, 140),
+      options: opts.length >= 2 ? opts : fallback.miniQuiz.options,
+      answerIndex: ansIdx,
+      explain: String(mq.explain || fallback.miniQuiz.explain).trim().slice(0, 180),
+    },
+    aiImagePrompt: String(src.aiImagePrompt || fallback.aiImagePrompt || "").trim().slice(0, 180),
+  };
 }
 
 async function createPoster(text, topic, lessonPlan) {
@@ -2304,6 +2401,149 @@ async function api(req, res, url, id) {
     });
     return send(res, 200, { data: { items }, requestId: id }, id);
   }
+  if (route === "/k12/classify" && req.method === "POST") {
+    const input = await body(req);
+    const text = cleanText(input.query ?? input.text, "query");
+    const profileGrade = typeof input.profileGrade === "string" ? input.profileGrade.slice(0, 80) : "";
+    const classification = await K12_CLASSIFIER.classifyK12Smart(text, {
+      profileGrade,
+      useLlm: input.useLlm !== false,
+      callDeepSeek: getDeepSeekConfig().apiKey ? callDeepSeek : null,
+    });
+    return send(res, 200, { data: classification, requestId: id }, id);
+  }
+  if (route === "/qa/illustrated" && req.method === "POST") {
+    const input = await body(req);
+    const text = cleanText(input.query ?? input.text, "query");
+    const persona = typeof input.persona === "string" ? input.persona.slice(0, 300) : "";
+    const rawSub = String(input.subject || "auto").trim().toLowerCase();
+    const rawGrade = String(input.grade || "auto").trim().toLowerCase();
+    const classification = await K12_CLASSIFIER.classifyK12Smart(text, {
+      profileGrade: persona,
+      useLlm: !(MOTION_SCHEMA.K12_SUBJECTS.includes(rawSub) && MOTION_SCHEMA.K12_GRADES.includes(rawGrade)),
+      callDeepSeek: getDeepSeekConfig().apiKey ? callDeepSeek : null,
+    });
+    if (MOTION_SCHEMA.K12_SUBJECTS.includes(rawSub)) {
+      classification.subject = rawSub;
+      const cfg = K12_CLASSIFIER.SUBJECT_CONFIG[rawSub];
+      classification.subjectLabel = cfg.label;
+      classification.subjectIcon = cfg.icon;
+      classification.recommendedVoice = cfg.defaultVoice;
+      classification.mascotName = cfg.mascot;
+      classification.recommendedStyle = K12_CLASSIFIER.pickRecommendedStyle(rawSub, text);
+    }
+    if (MOTION_SCHEMA.K12_GRADES.includes(rawGrade)) {
+      classification.grade = rawGrade;
+      classification.gradeLabel = K12_CLASSIFIER.GRADE_LABELS[rawGrade];
+    }
+    const fallback = buildFallbackIllustratedQA(text, classification);
+    let answer = fallback;
+    let source = "fallback_rules";
+    if (getDeepSeekConfig().apiKey || process.env.ARK_API_KEY) {
+      try {
+        const kbSnippet = await retrieveKnowledge(text, 2).catch(() => "");
+        const qaSys = [
+          `你是「栈知映」的${classification.subjectLabel}少儿启蒙老师，当前学生学段：${classification.gradeLabel}。`,
+          "请用图文卡片的形式把孩子的问题讲清楚，语言亲切、画面感强、禁止生涩成人术语。",
+          "严格输出单个合法 JSON 对象：",
+          '{"title":"标题","greeting":"1句温柔打招呼","directAnswer":"1-2句直击答案核心","steps":[{"heading":"步骤小标题","body":"清晰分步讲解(30-80字)","highlight":"关键公式/生字拼音/英文例句(可选)","visualQuery":"用于检索卡通配图的1-3个中英文名词"}],"memoryTip":"1句朗朗上口记忆口诀","miniQuiz":{"question":"随堂小问题","options":["选项A","选项B","选项C"],"answerIndex":0,"explain":"解析"},"aiImagePrompt":"无文字儿童绘本插画描述"}',
+          "要求：steps 给 3 步；每个 visualQuery 必须是具体的事物名词（如 苹果 / 兔子 / 月亮 / 书本 / dinosaur / pear）以便匹配矢量配图。",
+        ].join("\n");
+        const qaUser = [
+          persona ? `孩子背景：${persona}` : "",
+          kbSnippet ? `参考启蒙知识库：\n${kbSnippet}` : "",
+          `问题：${text}`,
+        ].filter(Boolean).join("\n\n");
+        const { json } = await llmJsonWithFallback({
+          system: qaSys,
+          user: qaUser,
+          maxTokens: 1200,
+          temperature: 0.45,
+          timeoutMs: 45_000,
+          label: "图文解答",
+          jsonMode: true,
+        });
+        answer = sanitizeIllustratedQA(json, fallback);
+        source = "llm";
+      } catch (qaErr) {
+        log("qa.illustrated.fallback", { requestId: id, message: qaErr.message });
+      }
+    }
+    const usedUrls = new Set();
+    const visuals = [];
+    const pickVisual = (qStr) => {
+      const hits = VISUAL_ASSET_RAG.searchLocalAssets(qStr || text, {
+        storageDir: STORAGE_DIR,
+        subject: classification.subject,
+        limit: 8,
+        onlyWithImage: true,
+      });
+      const chosen = hits.find((h) => h.url && !usedUrls.has(h.url)) || hits.find((h) => h.url) || null;
+      if (chosen && chosen.url) {
+        usedUrls.add(chosen.url);
+        visuals.push({ id: chosen.id, title: chosen.title, url: chosen.url, source: chosen.source });
+      }
+      return chosen ? { title: chosen.title, url: chosen.url, source: chosen.source } : null;
+    };
+    answer.steps = answer.steps.map((st) => ({
+      ...st,
+      image: pickVisual(`${st.visualQuery || ""} ${st.heading || ""} ${text}`),
+    }));
+    if (visuals.length < 2) {
+      const extra = VISUAL_ASSET_RAG.searchLocalAssets(text, {
+        storageDir: STORAGE_DIR,
+        subject: classification.subject,
+        limit: 6,
+        onlyWithImage: true,
+      });
+      for (const h of extra) {
+        if (h.url && !usedUrls.has(h.url) && visuals.length < 4) {
+          usedUrls.add(h.url);
+          visuals.push({ id: h.id, title: h.title, url: h.url, source: h.source });
+        }
+      }
+    }
+    let heroImageUrl = null;
+    if (input.withAiImage === true && QWEN_IMAGE.hasQwenImageKey()) {
+      try {
+        const qRes = await QWEN_IMAGE.generateQwenImage(answer.aiImagePrompt || text, {
+          vibeStyle: classification.recommendedStyle,
+        });
+        const qaDir = path.join(STORAGE_DIR, "images");
+        await fs.mkdir(qaDir, { recursive: true });
+        const rel = path.join("images", `qa-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}.${qRes.ext}`);
+        await fs.writeFile(path.join(STORAGE_DIR, rel), qRes.buf);
+        heroImageUrl = publicAsset(rel);
+        await VISUAL_ASSET_RAG.registerGeneratedAsset({
+          storageDir: STORAGE_DIR,
+          query: text,
+          fileRelPath: rel,
+          subject: classification.subject,
+          style: classification.recommendedStyle,
+          source: "qwen-image",
+        }).catch(() => {});
+      } catch (imgErr) {
+        log("qa.image.failed", { requestId: id, message: imgErr.message });
+      }
+    }
+    return send(
+      res,
+      200,
+      {
+        data: {
+          query: text,
+          classification,
+          answer,
+          visuals,
+          heroImageUrl,
+          canGenerateAiImage: QWEN_IMAGE.hasQwenImageKey(),
+          source,
+        },
+        requestId: id,
+      },
+      id,
+    );
+  }
   auth(req);
   if (route === "/metrics" && req.method === "GET")
     return send(
@@ -2364,9 +2604,22 @@ async function api(req, res, url, id) {
     const rawStyleMode = String(input.styleMode || input.style_mode || "story").trim().toLowerCase();
     const styleMode = ["story", "director", "cinematic", "anime", "tech"].includes(rawStyleMode) ? rawStyleMode : "story";
     const rawSubject = String(input.subject || "").trim().toLowerCase();
-    const subject = MOTION_SCHEMA.K12_SUBJECTS.includes(rawSubject) ? rawSubject : "chinese";
     const rawGrade = String(input.grade || "").trim().toLowerCase();
-    const grade = MOTION_SCHEMA.K12_GRADES.includes(rawGrade) ? rawGrade : "primary";
+    let subject = MOTION_SCHEMA.K12_SUBJECTS.includes(rawSubject) ? rawSubject : "";
+    let grade = MOTION_SCHEMA.K12_GRADES.includes(rawGrade) ? rawGrade : "";
+    let classification = null;
+    if (!subject || !grade) {
+      classification = await K12_CLASSIFIER.classifyK12Smart(text, {
+        profileGrade: persona,
+        callDeepSeek: getDeepSeekConfig().apiKey ? callDeepSeek : null,
+      });
+      if (!subject) subject = classification.subject;
+      if (!grade) grade = classification.grade;
+    } else {
+      classification = K12_CLASSIFIER.classifyK12ByRules(text, persona);
+      classification.subject = subject;
+      classification.grade = grade;
+    }
     const rawVibeStyle = String(input.vibeStyle || input.vibe_style || "auto").trim();
     const vibeStyle = MOTION_SCHEMA.VIBE_STYLES.includes(rawVibeStyle) ? rawVibeStyle : "auto";
     const storybookMode = Boolean(input.storybookMode || input.storybook_mode);
@@ -2412,6 +2665,9 @@ async function api(req, res, url, id) {
       query: text,
       style,
       styleMode,
+      subject,
+      grade,
+      classification,
       vibeStyle,
       webSourcesCount: 0,
       voice,
@@ -2514,7 +2770,7 @@ async function api(req, res, url, id) {
         });
       }
     });
-    return send(res, 201, { data: { task_id: taskId, format: 3 }, requestId: id }, id);
+    return send(res, 201, { data: { task_id: taskId, format: 3, subject, grade, voice, classification }, requestId: id }, id);
   }
   const videoStatusMatch = route.match(/^\/video\/status$/);
   if (videoStatusMatch && req.method === "GET") {
@@ -2535,6 +2791,9 @@ async function api(req, res, url, id) {
             voice: cwTask.voice || "",
             style: cwTask.style || "",
             style_mode: cwTask.styleMode || "",
+            subject: cwTask.subject || "",
+            grade: cwTask.grade || "",
+            ...(cwTask.classification ? { classification: cwTask.classification } : {}),
             vibe_style: cwTask.vibeStyle || "",
             web_sources_count: cwTask.webSourcesCount || 0,
             query: cwTask.query,

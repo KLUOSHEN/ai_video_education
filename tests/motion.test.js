@@ -675,6 +675,44 @@ test("POST /api/v1/motion/generate 创建 format:3 任务并可由 status 查询
     const searchAssetJson = await searchAssetRes.json();
     assert.ok(searchAssetJson.data.items.some((it) => it.sprite === "chicken"));
 
+    // 验证 K12 学科分类、图文解答与自动分科动画生成
+    const clsMathRes = await fetch(`${baseUrl}/api/v1/k12/classify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "12加8等于多少" }),
+    });
+    assert.equal(clsMathRes.status, 200);
+    const clsMathJson = await clsMathRes.json();
+    assert.equal(clsMathJson.data.subject, "math");
+
+    const qaRes = await fetch(`${baseUrl}/api/v1/qa/illustrated`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "孔融让梨讲了什么道理" }),
+    });
+    assert.equal(qaRes.status, 200);
+    const qaJson = await qaRes.json();
+    assert.equal(qaJson.data.classification.subject, "chinese");
+    assert.ok(qaJson.data.answer.directAnswer.length > 0);
+    assert.equal(qaJson.data.answer.steps.length, 3);
+    assert.ok(Array.isArray(qaJson.data.answer.miniQuiz.options));
+
+    const autoMotionRes = await fetch(`${baseUrl}/api/v1/motion/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "鸡兔同笼10个头28条腿", subject: "auto" }),
+    });
+    assert.equal(autoMotionRes.status, 201);
+    const autoMotionJson = await autoMotionRes.json();
+    assert.equal(autoMotionJson.data.subject, "math");
+    assert.equal(autoMotionJson.data.voice, "zh-CN-YunxiNeural");
+    for (let i = 0; i < 20; i++) {
+      const stRes = await fetch(`${baseUrl}/api/v1/video/status?task_id=${encodeURIComponent(autoMotionJson.data.task_id)}`);
+      const stJson = await stRes.json();
+      if (stJson.data.status === "failed" || stJson.data.status === "slides_ready") break;
+      await new Promise((r) => setTimeout(r, 40));
+    }
+
     // 验证 DELETE /api/v1/motion/history 真正删除服务端记录
     const delOneRes = await fetch(`${baseUrl}/api/v1/motion/history?task_id=${encodeURIComponent(genJson.data.task_id)}`, {
       method: "DELETE",
@@ -1004,4 +1042,53 @@ test("分科专属导演 Prompt 差异化 + 5种新视觉组件归一化 + 3层�
     );
     assert.ok(sp.system.includes("quiz-countdown"), `${sub} scene system should include quiz-countdown`);
   }
+});
+
+test("k12-classifier 自动识别语文/数学/英语与幼儿园/小学学段，并支持低置信度 LLM 消歧", async () => {
+  const K12 = require("../k12-classifier");
+
+  // 数学（含 cm 单位不误判为英语）
+  assert.equal(K12.classifyK12ByRules("3+5等于几").subject, "math");
+  assert.equal(K12.classifyK12ByRules("3cm + 5cm 等于多少").subject, "math");
+  assert.equal(K12.classifyK12ByRules("三角形内角和是多少度").subject, "math");
+  assert.equal(K12.classifyK12ByRules("鸡兔同笼10个头28条腿").subject, "math");
+
+  // 英语
+  assert.equal(K12.classifyK12ByRules("自然拼读 C-A-T").subject, "english");
+  assert.equal(K12.classifyK12ByRules("怎么用英文说苹果").subject, "english");
+  assert.equal(K12.classifyK12ByRules("There be 句型怎么用").subject, "english");
+
+  // 语文与幼儿园学段
+  assert.equal(K12.classifyK12ByRules("《静夜思》里李白为什么想家").subject, "chinese");
+  assert.equal(K12.classifyK12ByRules("孔融让梨的道理").subject, "chinese");
+  const kgRes = K12.classifyK12ByRules("幼儿园小朋友学《咏鹅》");
+  assert.equal(kgRes.subject, "chinese");
+  assert.equal(kgRes.grade, "kindergarten");
+
+  // 高置信度不触发 LLM；低置信度调用 LLM 消歧
+  let llmCalls = 0;
+  const highSkip = await K12.classifyK12Smart("鸡兔同笼怎么算", {
+    callDeepSeek: async () => {
+      llmCalls++;
+      return "{}";
+    },
+  });
+  assert.equal(highSkip.subject, "math");
+  assert.equal(llmCalls, 0);
+
+  const lowSmart = await K12.classifyK12Smart("天空为什么是蓝色的", {
+    callDeepSeek: async () => {
+      llmCalls++;
+      return JSON.stringify({
+        subject: "chinese",
+        grade: "kindergarten",
+        recommendedStyle: "dunhuang",
+        reason: "儿童科普启蒙故事",
+      });
+    },
+  });
+  assert.equal(llmCalls, 1);
+  assert.equal(lowSmart.source, "llm");
+  assert.equal(lowSmart.recommendedStyle, "dunhuang");
+  assert.equal(lowSmart.grade, "kindergarten");
 });

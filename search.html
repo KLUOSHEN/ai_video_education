@@ -503,16 +503,251 @@
         .chat-header-chip--right .chat-avatar--teacher { width: 26px; height: 26px; font-size: 12px; }
         .chat-header-chip--right .chat-chip-caret { color: #b9a8ec; }
 
-        /* ── 聊天流气泡 ── */
+        /* ── 聊天流气泡 & 图文解答区 ── */
         .chat-stream {
-            min-height: 120px;
-            max-height: 260px;
+            min-height: 110px;
+            max-height: 250px;
             overflow-y: auto;
             padding: 6px 16px 10px;
             display: flex;
             flex-direction: column;
             gap: 12px;
+            transition: max-height 0.25s ease;
         }
+        .search-wrapper.has-qa .chat-stream {
+            max-height: min(50vh, 430px);
+        }
+        .qa-mode-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 7px 14px;
+            background: #F8FAFF;
+            border-top: 1px solid #EEF2FF;
+            font-size: 12px;
+        }
+        .subject-detect-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            border: 1px solid #DBEAFE;
+            background: #EFF6FF;
+            color: #1D4ED8;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.15s;
+        }
+        .subject-detect-pill[data-subject="chinese"] { background: #FFF7ED; border-color: #FED7AA; color: #C2410C; }
+        .subject-detect-pill[data-subject="math"] { background: #EEF2FF; border-color: #C7D2FE; color: #4338CA; }
+        .subject-detect-pill[data-subject="english"] { background: #ECFDF5; border-color: #A7F3D0; color: #047857; }
+        .mode-switch-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .mode-pill {
+            padding: 4px 10px;
+            border-radius: 999px;
+            border: 1px solid #E2E8F0;
+            background: #fff;
+            color: #475569;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.15s;
+        }
+        .mode-pill.active {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: #fff;
+            box-shadow: 0 2px 8px rgba(79,107,240,0.22);
+        }
+        .ai-img-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 11.5px;
+            color: #64748B;
+            cursor: pointer;
+            user-select: none;
+            padding: 2px 6px;
+            border-radius: 8px;
+        }
+        .ai-img-toggle input { accent-color: var(--primary); cursor: pointer; }
+        .qa-submit-btn {
+            height: 40px;
+            padding: 0 14px;
+            border-radius: 12px;
+            background: #EEF2FF;
+            border: 1.5px solid #C7D2FE;
+            color: #3730A3;
+            font-size: 13.5px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s;
+            font-family: inherit;
+            white-space: nowrap;
+        }
+        .qa-submit-btn:hover { background: #E0E7FF; border-color: var(--primary); transform: translateY(-1px); }
+        .qa-submit-btn.is-enter, .search-submit-btn.is-enter {
+            box-shadow: 0 0 0 2.5px rgba(79,107,240,0.24), 0 4px 14px rgba(79,107,240,0.28);
+        }
+        .qa-card {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            min-width: 0;
+        }
+        .qa-card-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .qa-sub-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 700;
+            background: #EEF2FF;
+            color: #4338CA;
+        }
+        .qa-head-actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .qa-mini-btn {
+            border: 1px solid #CBD5E1;
+            background: #fff;
+            color: #334155;
+            border-radius: 9px;
+            padding: 4px 10px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.15s;
+        }
+        .qa-mini-btn:hover { border-color: var(--primary); color: var(--primary); background: #F8FAFF; }
+        .qa-mini-btn--video {
+            background: linear-gradient(135deg, #4F6BF0, #7C5CF0);
+            color: #fff;
+            border-color: transparent;
+        }
+        .qa-mini-btn--video:hover { color: #fff; filter: brightness(1.06); }
+        .qa-hero-img {
+            width: 100%;
+            max-height: 220px;
+            object-fit: cover;
+            border-radius: 12px;
+            border: 1px solid #E2E8F0;
+        }
+        .qa-direct-box {
+            padding: 10px 12px;
+            border-radius: 11px;
+            background: #FFFFFF;
+            border: 1px solid #DBEAFE;
+            font-size: 13.5px;
+            line-height: 1.65;
+            color: #0F172A;
+        }
+        .qa-steps { display: flex; flex-direction: column; gap: 8px; }
+        .qa-step {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 9px 11px;
+            border-radius: 11px;
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
+        }
+        .qa-step-thumb {
+            width: 48px;
+            height: 48px;
+            flex-shrink: 0;
+            border-radius: 10px;
+            background: #F8FAFC;
+            border: 1px solid #E2E8F0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            padding: 4px;
+        }
+        .qa-step-thumb img { width: 100%; height: 100%; object-fit: contain; }
+        .qa-step-body { flex: 1; min-width: 0; }
+        .qa-step-title { font-size: 13px; font-weight: 700; color: #1E293B; margin-bottom: 2px; }
+        .qa-step-text { font-size: 12.5px; color: #475569; line-height: 1.55; }
+        .qa-step-pill {
+            display: inline-block;
+            margin-top: 4px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: #FEF3C7;
+            color: #92400E;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .qa-visuals-strip {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .qa-visual-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 8px;
+            border-radius: 9px;
+            background: #fff;
+            border: 1px solid #E2E8F0;
+            font-size: 11.5px;
+            color: #475569;
+        }
+        .qa-visual-chip img { width: 24px; height: 24px; object-fit: contain; }
+        .qa-tip {
+            padding: 8px 11px;
+            border-radius: 10px;
+            background: #ECFDF5;
+            border: 1px solid #A7F3D0;
+            color: #065F46;
+            font-size: 12.5px;
+            font-weight: 600;
+        }
+        .qa-quiz {
+            padding: 10px 12px;
+            border-radius: 11px;
+            background: #FFFBEB;
+            border: 1px solid #FDE68A;
+        }
+        .qa-quiz-q { font-size: 12.5px; font-weight: 700; color: #78350F; margin-bottom: 6px; }
+        .qa-quiz-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+        .qa-quiz-opt {
+            border: 1px solid #FCD34D;
+            background: #fff;
+            color: #78350F;
+            border-radius: 8px;
+            padding: 5px 10px;
+            font-size: 12px;
+            cursor: pointer;
+            font-family: inherit;
+        }
+        .qa-quiz-opt.ok { background: #DCFCE7; border-color: #22C55E; color: #166534; font-weight: 700; }
+        .qa-quiz-opt.bad { background: #FEE2E2; border-color: #EF4444; color: #991B1B; }
+        .qa-quiz-explain { margin-top: 6px; font-size: 12px; color: #92400E; line-height: 1.5; }
         .chat-bubble {
             display: flex;
             gap: 10px;
@@ -1986,13 +2221,27 @@
                         <div class="chat-bubble chat-bubble--ai">
                             <div class="chat-bubble-avatar"><i class="fas fa-robot"></i></div>
                             <div class="chat-bubble-body">
-                                你好，我是栈知映老师！输入想学的语文古诗、数学趣题或英语单词，点击「生成动画」即可进入动画工坊观看并导出真 MP4。
+                                你好，我是栈知映老师！随便输入语文古诗、数学趣题或英语问题，我会<b>自动识别学科</b>：点<b>「📖 图文解答」</b>秒看卡通配图讲解，或点<b>「🎬 生成动画」</b>制作 15 套画风少儿动画课并导出 MP4！
                             </div>
                         </div>
                     </div>
 
                     <!-- 上传预览 -->
                     <div class="upload-preview" id="uploadPreview"></div>
+
+                    <!-- 智能学科识别 + 双模式切换栏 -->
+                    <div class="qa-mode-bar">
+                        <button type="button" class="subject-detect-pill" id="subjectDetectPill" data-subject="auto" onclick="cycleSubjectOverride()" title="点击切换学科模式（默认随问题自动识别）">
+                            <span id="subjectDetectText">✨ 学科：自动识别（语 / 数 / 英）</span>
+                        </button>
+                        <div class="mode-switch-group">
+                            <button type="button" class="mode-pill active" id="modePillQa" onclick="setInputMode('qa')">📖 图文解答</button>
+                            <button type="button" class="mode-pill" id="modePillVideo" onclick="setInputMode('video')">🎬 生成动画</button>
+                            <label class="ai-img-toggle" title="额外调用 Qwen-Image 生成一张定制绘本大图（本地卡通矢量图始终免费自动匹配）">
+                                <input type="checkbox" id="qaWithAiImage"> 🎨 AI绘本图
+                            </label>
+                        </div>
+                    </div>
 
                     <!-- 底部工具栏 -->
                     <div class="chat-toolbar">
@@ -2007,17 +2256,20 @@
                         <textarea
                             class="search-box chat-input"
                             id="searchInput"
-                            placeholder="输入想学的少儿内容，例如：孔融让梨、鸡兔同笼、5只小恐龙分西瓜、Apple…"
+                            placeholder="随便问一题：孔融让梨道理 / 3+5×2等于几 / Apple怎么自然拼读…"
                             rows="1"
-                            onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();doVideoGenerate();}"
-                            oninput="autoResize(this)"
+                            onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();submitActiveMode();}"
+                            oninput="autoResize(this);updateSubjectDetectPill();"
                         ></textarea>
                         <div class="chat-actions">
                             <button class="chat-deep-btn" onclick="openClassConfig()" title="选择动画画风">
                                 <i class="fas fa-palette"></i> 选画风
                             </button>
-                            <button class="search-submit-btn chat-enter-btn" onclick="doVideoGenerate()" title="进入少儿动画工坊生成视频">
-                                <i class="fas fa-arrow-up"></i><span>生成动画</span>
+                            <button type="button" class="qa-submit-btn is-enter" id="qaSubmitBtn" onclick="doTextAnswer()" title="快速获取图文配图解答 + 随堂小测">
+                                <span>📖 图文解答</span>
+                            </button>
+                            <button type="button" class="search-submit-btn chat-enter-btn" id="videoSubmitBtn" onclick="doVideoGenerate()" title="按对应学科自动配置进入动画工坊">
+                                <i class="fas fa-film"></i><span>生成动画</span>
                             </button>
                         </div>
                     </div>
@@ -2079,8 +2331,11 @@
             <ul class="quick-dlg-points" id="quickDlgPoints"></ul>
             <div class="quick-dlg-foot">
                 <button class="quick-dlg-btn quick-dlg-btn--ghost" onclick="closeQuickDialog()">取消</button>
+                <button class="quick-dlg-btn quick-dlg-btn--ghost" onclick="quickDialogQA()" style="border:1px solid #C7D2FE;color:#4338CA;background:#EEF2FF;">
+                    📖 先看图文解答
+                </button>
                 <button class="quick-dlg-btn quick-dlg-btn--primary" onclick="quickDialogGo()">
-                    <i class="fas fa-play"></i> 生成教学视频
+                    <i class="fas fa-play"></i> 生成教学动画
                 </button>
             </div>
         </div>
@@ -2204,12 +2459,69 @@
             el.style.height = Math.min(el.scrollHeight, 200) + 'px';
         }
 
+        // ===== 智能学科识别 & 模式切换 =====
+        let selectedSubjectOverride = 'auto';
+        let activeInputMode = 'qa';
+        const SUBJECT_CYCLE = ['auto', 'chinese', 'math', 'english'];
+        const SUBJECT_LABELS = {
+            auto: '✨ 学科：自动识别',
+            chinese: '📖 语文（东方绘本）',
+            math: '🔢 数学（闯关演示）',
+            english: '🔤 英语（自然拼读）'
+        };
+
+        function setInputMode(mode) {
+            activeInputMode = mode === 'video' ? 'video' : 'qa';
+            const pQa = document.getElementById('modePillQa');
+            const pVid = document.getElementById('modePillVideo');
+            const bQa = document.getElementById('qaSubmitBtn');
+            const bVid = document.getElementById('videoSubmitBtn');
+            if (pQa) pQa.classList.toggle('active', activeInputMode === 'qa');
+            if (pVid) pVid.classList.toggle('active', activeInputMode === 'video');
+            if (bQa) bQa.classList.toggle('is-enter', activeInputMode === 'qa');
+            if (bVid) bVid.classList.toggle('is-enter', activeInputMode === 'video');
+        }
+
+        function cycleSubjectOverride() {
+            const idx = SUBJECT_CYCLE.indexOf(selectedSubjectOverride);
+            selectedSubjectOverride = SUBJECT_CYCLE[(idx + 1) % SUBJECT_CYCLE.length];
+            updateSubjectDetectPill();
+        }
+
+        function updateSubjectDetectPill() {
+            const pill = document.getElementById('subjectDetectPill');
+            const labelEl = document.getElementById('subjectDetectText');
+            if (!pill || !labelEl) return;
+            const q = (document.getElementById('searchInput')?.value || '').trim();
+            if (selectedSubjectOverride !== 'auto') {
+                pill.dataset.subject = selectedSubjectOverride;
+                labelEl.textContent = '📌 手动锁定：' + SUBJECT_LABELS[selectedSubjectOverride];
+                return;
+            }
+            if (!q) {
+                pill.dataset.subject = 'auto';
+                labelEl.textContent = '✨ 学科：自动识别（语 / 数 / 英）';
+                return;
+            }
+            const meta = inferK12Meta(q);
+            const gTxt = meta.grade === 'kindergarten' ? '幼儿园' : '小学';
+            const sTxt = meta.subject === 'math' ? '🔢 数学' : meta.subject === 'english' ? '🔤 英语' : '📖 语文';
+            pill.dataset.subject = meta.subject;
+            labelEl.textContent = '✨ 自动识别：' + sTxt + ' · ' + gTxt + '（点击可切换）';
+        }
+
+        function submitActiveMode() {
+            if (activeInputMode === 'video') return doVideoGenerate();
+            return doTextAnswer();
+        }
+
         // ===== 快键设值 =====
         function setSearch(text) {
             const input = document.getElementById('searchInput');
             input.value = text;
             input.focus();
             autoResize(input);
+            updateSubjectDetectPill();
         }
 
         // ===== 快捷知识点 Dialog（原生 <dialog> + ::backdrop 幕布） =====
@@ -2292,20 +2604,25 @@
         }
         function inferK12Meta(query, overrideSubject, overrideGrade) {
             const q = String(query || '').trim();
-            let subject = overrideSubject || '';
+            const qForEn = q
+                .replace(/\b\d+(?:\.\d+)?\s*(?:cm|mm|dm|km|kg|ml|g|m|l|s|h|min|m2|m3)\b/gi, ' ')
+                .replace(/\b[xyzabcn]\s*(?:[+\-×÷*/=<>]|\b)/gi, ' ');
+            let subject = overrideSubject && overrideSubject !== 'auto' ? overrideSubject : '';
             if (!subject) {
-                if (/[A-Za-z]{3,}|英语|自然拼读|单词|句型|phonics|apple|banana|cat|dog|rainbow|there be/i.test(q)) {
-                    subject = 'english';
-                } else if (/数学|鸡兔|加减|乘除|乘法|除法|分数|小数|凑十|植树|几何|图形|应用题|算式|恐龙.*分|西瓜.*分|\d+\s*[个只条元]/.test(q)) {
-                    subject = 'math';
-                } else {
-                    subject = 'chinese';
-                }
+                let sEn = 0, sMath = 0, sZh = 0;
+                if (/(?:英语|英文|自然拼读|拼读|音标|单词|英文句型|英语语法|英文翻译|英文怎么说|字母歌|phonics|there\s+be)/i.test(q)) sEn += 5;
+                if (/[A-Za-z]{2,}/.test(qForEn.replace(/\b(?:mp4|ai|k12|vs|ok)\b/gi, ''))) sEn += 4;
+                if (/\d+(?:\.\d+)?\s*(?:cm|mm|dm|km|kg|ml|g|m|l|个|只|条|元|块|支|米|厘米)?\s*[+\-×÷*/=<>]\s*\d+|\d+\s*(?:加|减|乘|除|等于|除以|乘以)\s*\d+/.test(q)) sMath += 6;
+                if (/数学|鸡兔|加减|乘除|乘法|除法|分数|小数|方程|凑十|植树|几何|图形|周长|面积|内角和|应用题|算式|恐龙.*分|西瓜.*分|\d+\s*[个只条元米克厘米千克]/.test(q)) sMath += 5;
+                if (/语文|古诗|唐诗|宋词|成语|寓言|汉字|生字|笔顺|拼音|田字格|静夜思|咏鹅|孔融|草船借箭|守株待兔|小蝌蚪/.test(q)) sZh += 5;
+                if (sMath > sEn && sMath >= sZh) subject = 'math';
+                else if (sEn > sMath && sEn >= sZh) subject = 'english';
+                else subject = 'chinese';
             }
-            let grade = overrideGrade || '';
+            let grade = overrideGrade && overrideGrade !== 'auto' ? overrideGrade : '';
             if (!grade) {
                 const p = loadProfile();
-                if (/幼儿园|小班|中大班|3-6|咏鹅|小蝌蚪|凑十|颜色歌|水果/.test((p && p.grade ? p.grade : '') + ' ' + q)) {
+                if (/幼儿园|小班|中班|大班|中大班|3-6|咏鹅|小蝌蚪|凑十|颜色歌|儿歌|10以内/.test((p && p.grade ? p.grade : '') + ' ' + q)) {
                     grade = 'kindergarten';
                 } else {
                     grade = 'primary';
@@ -2319,15 +2636,17 @@
         function openMotionStageWithQuery(query, opts) {
             const q = String(query || '').trim();
             if (!q) return;
-            const meta = inferK12Meta(q, opts && opts.subject, opts && opts.grade);
-            saveHistory(q);
+            const explicitSub = (opts && opts.subject) || (selectedSubjectOverride !== 'auto' ? selectedSubjectOverride : '');
+            const meta = inferK12Meta(q, explicitSub || 'auto', opts && opts.grade);
+            saveHistory(q, { mode: 'video', subject: explicitSub || meta.subject });
             const params = new URLSearchParams({
                 q: q,
-                subject: meta.subject,
-                grade: meta.grade,
+                subject: explicitSub || 'auto',
+                grade: (opts && opts.grade) || meta.grade,
                 autogen: '1',
             });
-            if (meta.style && meta.style !== 'auto') params.set('style', meta.style);
+            const chosenStyle = (opts && opts.style && opts.style !== 'auto') ? opts.style : meta.style;
+            if (chosenStyle && chosenStyle !== 'auto') params.set('style', chosenStyle);
             location.href = '/motion-stage?' + params.toString();
         }
 
@@ -2338,6 +2657,17 @@
             closeQuickDialog();
             setTimeout(() => {
                 openMotionStageWithQuery(key, { subject: info.subject, grade: info.grade });
+            }, 220);
+        }
+
+        function quickDialogQA() {
+            const dlg = document.getElementById('quickDialog');
+            const key = dlg.dataset.query || '';
+            const info = QUICK_KNOWLEDGE[key] || {};
+            closeQuickDialog();
+            setTimeout(() => {
+                setSearch(key);
+                doTextAnswer(key, { subject: info.subject, grade: info.grade });
             }, 220);
         }
         // ESC 关闭也走可逆淡出
@@ -2636,6 +2966,137 @@
         // 真课件模式（交互场景 + 逐句配音 + spotlight）——默认开启且固定为真课件，不再提供切换按钮
         const _cwMode = true;
 
+        function speakQaAnswer(btn, text) {
+            try {
+                if (!window.speechSynthesis) return;
+                if (window.speechSynthesis.speaking) {
+                    window.speechSynthesis.cancel();
+                    if (btn) btn.textContent = '🔊 听老师读';
+                    return;
+                }
+                const u = new SpeechSynthesisUtterance(text);
+                u.lang = 'zh-CN';
+                u.rate = 0.96;
+                u.onend = () => { if (btn) btn.textContent = '🔊 听老师读'; };
+                if (btn) btn.textContent = '⏹ 停止朗读';
+                window.speechSynthesis.speak(u);
+            } catch (e) {}
+        }
+
+        function checkQaQuiz(btn, chosenIdx, correctIdx, explain) {
+            const box = btn.closest('.qa-quiz');
+            if (!box) return;
+            box.querySelectorAll('.qa-quiz-opt').forEach((b, idx) => {
+                b.disabled = true;
+                if (idx === correctIdx) b.classList.add('ok');
+                else if (idx === chosenIdx) b.classList.add('bad');
+            });
+            const expEl = box.querySelector('.qa-quiz-explain');
+            if (expEl) {
+                expEl.hidden = false;
+                expEl.textContent = (chosenIdx === correctIdx ? '🎉 答对啦！' : '💡 没关系，记住解析：') + explain;
+            }
+        }
+
+        function renderIllustratedQACard(container, payload) {
+            const cls = payload.classification || {};
+            const ans = payload.answer || {};
+            const visuals = Array.isArray(payload.visuals) ? payload.visuals : [];
+            const q = payload.query || '';
+            const subBadge = (cls.subjectIcon || '✨') + ' ' + (cls.subjectLabel || '启蒙') + ' · ' + (cls.gradeLabel || '少儿');
+            const speakText = [ans.greeting, ans.directAnswer].concat((ans.steps || []).map(s => s.heading + '，' + s.body), [ans.memoryTip]).filter(Boolean).join('。');
+            const stepsHtml = (ans.steps || []).map((st, idx) => {
+                const imgHtml = st.image && st.image.url
+                    ? '<div class="qa-step-thumb" title="' + escapeHTML(st.image.title || '') + '"><img src="' + escapeHTML(st.image.url) + '" alt="' + escapeHTML(st.image.title || '配图') + '"></div>'
+                    : '<div class="qa-step-thumb" style="font-size:18px;font-weight:800;color:#4F6BF0;">' + (idx + 1) + '</div>';
+                const hlHtml = st.highlight ? '<span class="qa-step-pill">' + escapeHTML(st.highlight) + '</span>' : '';
+                return '<div class="qa-step">' + imgHtml + '<div class="qa-step-body"><div class="qa-step-title">' + escapeHTML(st.heading) + '</div><div class="qa-step-text">' + escapeHTML(st.body) + '</div>' + hlHtml + '</div></div>';
+            }).join('');
+            const visualsHtml = visuals.length
+                ? '<div class="qa-visuals-strip">' + visuals.slice(0, 4).map(v => '<span class="qa-visual-chip"><img src="' + escapeHTML(v.url) + '" alt="' + escapeHTML(v.title || '') + '"><span>' + escapeHTML((v.title || '').split('(')[0].trim().slice(0, 14)) + '</span></span>').join('') + '</div>'
+                : '';
+            const heroHtml = payload.heroImageUrl
+                ? '<img class="qa-hero-img" src="' + escapeHTML(payload.heroImageUrl) + '" alt="AI绘本配图">'
+                : '';
+            const quiz = ans.miniQuiz;
+            const quizHtml = quiz && Array.isArray(quiz.options) && quiz.options.length
+                ? '<div class="qa-quiz"><div class="qa-quiz-q">🎯 小试身手：' + escapeHTML(quiz.question) + '</div><div class="qa-quiz-opts">' + quiz.options.map((op, oi) => '<button type="button" class="qa-quiz-opt" onclick="checkQaQuiz(this,' + oi + ',' + (quiz.answerIndex || 0) + ',\'' + escapeAttr(quiz.explain || '') + '\')">' + escapeHTML(op) + '</button>').join('') + '</div><div class="qa-quiz-explain" hidden></div></div>'
+                : '';
+            container.innerHTML =
+                '<div class="qa-card">' +
+                    '<div class="qa-card-head">' +
+                        '<span class="qa-sub-badge">' + escapeHTML(subBadge) + (cls.reason ? ' · ' + escapeHTML(cls.reason) : '') + '</span>' +
+                        '<div class="qa-head-actions">' +
+                            '<button type="button" class="qa-mini-btn" onclick="speakQaAnswer(this,\'' + escapeAttr(speakText) + '\')">🔊 听老师读</button>' +
+                            '<button type="button" class="qa-mini-btn qa-mini-btn--video" onclick="openMotionStageWithQuery(\'' + escapeAttr(q) + '\',{subject:\'' + escapeAttr(cls.subject || 'auto') + '\',grade:\'' + escapeAttr(cls.grade || 'primary') + '\',style:\'' + escapeAttr(cls.recommendedStyle || 'auto') + '\'})">🎬 转成动画课</button>' +
+                        '</div>' +
+                    '</div>' +
+                    heroHtml +
+                    '<div class="qa-direct-box"><div style="font-weight:700;color:#1E3A8A;margin-bottom:4px;">' + escapeHTML(ans.title || q) + '</div><div>' + escapeHTML(ans.greeting || '') + ' ' + escapeHTML(ans.directAnswer || '') + '</div></div>' +
+                    visualsHtml +
+                    '<div class="qa-steps">' + stepsHtml + '</div>' +
+                    (ans.memoryTip ? '<div class="qa-tip">💡 记忆口诀：' + escapeHTML(ans.memoryTip) + '</div>' : '') +
+                    quizHtml +
+                '</div>';
+        }
+
+        async function doTextAnswer(overrideQuery, opts) {
+            const input = document.getElementById('searchInput');
+            const q = String(overrideQuery != null ? overrideQuery : (input ? input.value : '')).trim();
+            const status = document.getElementById('searchStatus');
+            if (!q) {
+                if (status) status.textContent = '请先输入想问的语文、数学或英语问题哦';
+                return;
+            }
+            setInputMode('qa');
+            const wrapper = document.getElementById('searchWrapper');
+            if (wrapper) wrapper.classList.add('has-qa');
+            addUserBubble(q);
+            const stream = document.getElementById('chatStream');
+            const aiBubble = document.createElement('div');
+            aiBubble.className = 'chat-bubble chat-bubble--ai';
+            aiBubble.innerHTML = '<div class="chat-bubble-avatar"><i class="fas fa-robot"></i></div><div class="chat-bubble-body">✨ 正在识别学科并匹配卡通配图，生成图文解答中…</div>';
+            if (stream) {
+                stream.appendChild(aiBubble);
+                stream.scrollTop = stream.scrollHeight;
+            }
+            const bodyEl = aiBubble.querySelector('.chat-bubble-body');
+            const qaBtn = document.getElementById('qaSubmitBtn');
+            if (qaBtn) qaBtn.disabled = true;
+            if (status) status.textContent = '正在智能判断学科并生成图文解答…';
+
+            try {
+                const withAiImage = Boolean(document.getElementById('qaWithAiImage')?.checked);
+                const subParam = (opts && opts.subject) || selectedSubjectOverride || 'auto';
+                const gradeParam = (opts && opts.grade) || 'auto';
+                const res = await fetch('/api/v1/qa/illustrated', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        query: q,
+                        subject: subParam,
+                        grade: gradeParam,
+                        persona: buildPersonaContext(),
+                        withAiImage,
+                    }),
+                });
+                const payload = await res.json();
+                if (!res.ok) throw new Error(payload?.error?.message || '图文解答请求失败');
+                renderIllustratedQACard(bodyEl, payload.data);
+                const cls = payload.data.classification || {};
+                saveHistory(q, { mode: 'qa', subject: cls.subject });
+                if (status) {
+                    status.textContent = '已自动匹配「' + (cls.subjectLabel || '启蒙') + ' · ' + (cls.gradeLabel || '少儿') + '」讲解；如需看动画可点右上角「🎬 转成动画课」';
+                }
+                if (stream) stream.scrollTop = stream.scrollHeight;
+            } catch (err) {
+                if (bodyEl) bodyEl.textContent = '解答失败：' + err.message;
+                if (status) status.textContent = '图文解答失败：' + err.message;
+            } finally {
+                if (qaBtn) qaBtn.disabled = false;
+            }
+        }
+
         async function doVideoGenerate() {
             const q = document.getElementById('searchInput').value.trim();
             if (!q) {
@@ -2803,19 +3264,21 @@
         function saveHistory(query, opts) {
             // task_id：已生成的幻灯片视频任务号，用于点击历史时直接打开已生成视频而非重新生成
             const taskId = opts && opts.taskId ? String(opts.taskId) : null;
+            const mode = opts && opts.mode ? String(opts.mode) : (taskId ? 'video' : 'qa');
+            const subject = opts && opts.subject ? String(opts.subject) : undefined;
             let list = getHistory();
             if (list.length > 0 && list[0].query === query) {
-                // 同一知识点刚记录过：仅当这次生成了新任务时更新 task_id
-                if (taskId && list[0].task_id !== taskId) {
-                    list[0].task_id = taskId;
-                    list[0].time = Date.now();
-                    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-                    renderSidebarHistory();
-                }
+                if (taskId && list[0].task_id !== taskId) list[0].task_id = taskId;
+                if (mode) list[0].mode = mode;
+                if (subject) list[0].subject = subject;
+                list[0].time = Date.now();
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+                renderSidebarHistory();
                 return;
             }
             list = list.filter(item => item.query !== query);
-            const entry = { query: query, time: Date.now() };
+            const entry = { query: query, time: Date.now(), mode };
+            if (subject) entry.subject = subject;
             if (taskId) entry.task_id = taskId;
             list.unshift(entry);
             if (list.length > MAX_HISTORY) list = list.slice(0, MAX_HISTORY);
@@ -2936,9 +3399,13 @@
                 location.href = '/motion-stage?task_id=' + encodeURIComponent(taskId);
                 return;
             }
-            // 找不到已生成视频 → 回填输入框，由用户决定是否重新搜索
+            // 若为图文解答历史，直接一键展示图文解答并回填输入框
             setSearch(item.query);
-            statusEl.textContent = '未找到该知识点的已生成视频，已回填输入框，按回车或点击发送搜索';
+            if (item.mode === 'qa') {
+                doTextAnswer(item.query, item.subject ? { subject: item.subject } : undefined);
+                return;
+            }
+            statusEl.textContent = '未找到该知识点的已生成视频，已回填输入框，按回车或点击按钮生成';
         }
 
         // 按知识点在服务端查找最近生成的视频任务（用于旧历史中未存 task_id 的条目）

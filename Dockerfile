@@ -31,7 +31,7 @@ ENV NODE_ENV=production \
     APP_EXPORTS_DIR=/app/exports
 
 WORKDIR /app
-COPY --chown=node:node server.js motion-schema.js edge-tts.js qwen-image.js web-search.js canvas-sandbox.js visual-asset-rag.js rag.js workflow.js ./
+COPY --chown=node:node server.js motion-schema.js k12-classifier.js edge-tts.js qwen-image.js web-search.js canvas-sandbox.js visual-asset-rag.js rag.js workflow.js ./
 COPY --chown=node:node package.json ./
 COPY --chown=node:node scripts/docker-start.mjs scripts/sync-openmoji-bank.mjs ./scripts/
 COPY --chown=node:node assets ./assets
