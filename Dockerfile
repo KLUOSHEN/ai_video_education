@@ -45,10 +45,10 @@ COPY --chown=node:node data/rag-index.json data/rag-index.vectors.bin ./seed-dat
 COPY --chown=node:node --from=web-build /app/out ./out
 COPY --chown=node:node --from=web-build /app/seed-storage ./seed-storage
 
-RUN mkdir -p /app/data /app/storage /app/exports \
-    && chown -R node:node /app/data /app/storage /app/exports /app/seed-data /app/seed-storage
+RUN mkdir -p /app/data /app/storage /app/exports
 
-USER node
+# Note: Sealos App Launchpad mounts fresh PVCs as root:root (0755) without exposing fsGroup,
+# so keeping default container user avoids EACCES when seeding /app/data and /app/storage.
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/v1/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
