@@ -38,13 +38,17 @@ function serializeVectors(vectors) {
 }
 
 function parseVectors(buf) {
-  if (buf.length < 4) return [];
+  if (!buf || buf.length < 4) return [];
+  if (buf.subarray(0, 28).toString('utf8').startsWith('version https://git-lfs')) return [];
   const n = buf.readUInt32LE(0);
+  if (n > 200000) return [];
   const vectors = new Array(n);
   let off = 4;
   for (let i = 0; i < n; i++) {
+    if (off + 4 > buf.length) return [];
     const dim = buf.readUInt32LE(off);
     off += 4;
+    if (dim > 8192 || off + dim * 4 > buf.length) return [];
     const v = new Float32Array(dim);
     for (let j = 0; j < dim; j++) {
       v[j] = buf.readFloatLE(off);
@@ -97,8 +101,8 @@ class RagIndex {
         this.vectors = [];
       }
     }
-    // 若磁盘旧索引维度与当前本地向量不一致，自动平滑重建，确保余弦检索准确
-    if (this.data.chunks.length && (!this.vectors.length || this.vectors[0]?.length !== LOCAL_DIM)) {
+    // 若磁盘旧索引缺失、损坏或维度与当前本地向量不一致，自动平滑重建，确保余弦检索准确
+    if (this.data.chunks.length && (this.vectors.length !== this.data.chunks.length || this.vectors[0]?.length !== LOCAL_DIM)) {
       this.vectors = this.data.chunks.map((c, i) => {
         c.vIndex = i;
         return Float32Array.from(localEmbed(c.text));
