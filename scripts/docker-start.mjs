@@ -7,7 +7,6 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -44,6 +43,3 @@ try {
 } catch (err) {
   console.warn("[docker-start] 种子初始化警告（不影响启动）:", err.message || err);
 }
-
-const require = createRequire(import.meta.url);
-require(path.join(ROOT, "server.js"));
