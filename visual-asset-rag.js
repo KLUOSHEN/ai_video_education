@@ -20,6 +20,66 @@ const MAX_DOWNLOAD_BYTES = 3 * 1024 * 1024;
 const ALLOWED_WIKI_HOSTS = new Set(["upload.wikimedia.org"]);
 
 let cachedManifest = null;
+const openMojiCache = new Map(); // storageDir -> { mtimeMs, list }
+
+const ZH_TO_EN_SYNONYMS = {
+  恐龙: ["dinosaur", "霸王龙", "蜥蜴类"],
+  小恐龙: ["dinosaur", "霸王龙"],
+  小鸡: ["chicken", "chick", "鸡"],
+  公鸡: ["rooster", "chicken"],
+  兔子: ["rabbit", "bunny", "兔"],
+  小兔: ["rabbit", "bunny", "兔"],
+  小猫: ["cat", "猫"],
+  小狗: ["dog", "狗"],
+  大象: ["elephant", "象"],
+  狮子: ["lion", "狮"],
+  老虎: ["tiger", "虎"],
+  猴子: ["monkey", "猴"],
+  企鹅: ["penguin", "企鹅"],
+  鲸鱼: ["whale", "鲸"],
+  海豚: ["dolphin", "海豚"],
+  熊猫: ["panda", "大熊猫"],
+  小鸟: ["bird", "鸟"],
+  白鹅: ["goose", "swan", "鹅"],
+  青蛙: ["frog", "蛙"],
+  蝴蝶: ["butterfly", "蝶"],
+  蜜蜂: ["bee", "蜜蜂"],
+  草船: ["sailboat", "boat", "帆船"],
+  小船: ["sailboat", "boat", "帆船"],
+  羽箭: ["arrow", "bow", "弓箭"],
+  梨子: ["pear", "梨"],
+  让梨: ["pear", "梨"],
+  苹果: ["apple", "红苹果"],
+  香蕉: ["banana", "香蕉"],
+  西瓜: ["watermelon", "西瓜"],
+  草莓: ["strawberry", "草莓"],
+  葡萄: ["grapes", "葡萄"],
+  桃子: ["peach", "桃"],
+  樱桃: ["cherries", "樱桃"],
+  橙子: ["tangerine", "orange", "橘子"],
+  蛋糕: ["cake", "蛋糕"],
+  糖果: ["candy", "糖"],
+  汽车: ["car", "automobile", "汽车"],
+  火箭: ["rocket", "火箭"],
+  气球: ["balloon", "气球"],
+  书包: ["backpack", "书包"],
+  铅笔: ["pencil", "铅笔"],
+  望远镜: ["telescope", "望远镜"],
+  地球: ["globe", "earth", "地球"],
+  城堡: ["castle", "城堡"],
+  灯笼: ["lantern", "灯笼"],
+  月亮: ["moon", "月"],
+  太阳: ["sun", "太阳"],
+  彩虹: ["rainbow", "彩虹"],
+  星星: ["star", "星星"],
+  大树: ["tree", "树"],
+  花朵: ["flower", "花"],
+};
+
+const SINGLE_CHAR_NOUNS = new Set([
+  "鸡", "兔", "鹅", "猫", "狗", "鸟", "鱼", "蛙", "马", "牛", "羊", "猪", "虎", "龙", "熊", "象", "猴", "狮", "蛇", "鹿", "鸭", "蝶", "蜂",
+  "梨", "桃", "瓜", "花", "树", "草", "月", "日", "星", "云", "雨", "雪", "山", "水", "火", "船", "箭", "书", "笔", "车", "桥", "灯", "糖", "钱",
+]);
 
 function loadSeedManifest() {
   if (cachedManifest) return cachedManifest;
@@ -33,6 +93,22 @@ function loadSeedManifest() {
   return cachedManifest;
 }
 
+function loadOpenMojiIndexSync(storageDir) {
+  if (!storageDir) return [];
+  const idxPath = path.join(storageDir, "visual-bank", "openmoji-index.json");
+  try {
+    const st = fs.statSync(idxPath);
+    const prev = openMojiCache.get(idxPath);
+    if (prev && prev.mtimeMs === st.mtimeMs) return prev.list;
+    const parsed = JSON.parse(fs.readFileSync(idxPath, "utf8"));
+    const list = Array.isArray(parsed) ? parsed : [];
+    openMojiCache.set(idxPath, { mtimeMs: st.mtimeMs, list });
+    return list;
+  } catch {
+    return [];
+  }
+}
+
 function tokenizeQuery(text) {
   const clean = String(text || "")
     .toLowerCase()
@@ -43,12 +119,18 @@ function tokenizeQuery(text) {
   for (const part of clean.split(/\s+/)) {
     if (!part) continue;
     tokens.add(part);
-    // 中文长词拆 1~2 字片段以提升召回
     if (/[\u4e00-\u9fff]/.test(part) && part.length > 2) {
       for (let i = 0; i < part.length; i++) {
-        tokens.add(part[i]);
+        if (SINGLE_CHAR_NOUNS.has(part[i])) tokens.add(part[i]);
         if (i + 1 < part.length) tokens.add(part.slice(i, i + 2));
       }
+    }
+  }
+  // 中英同义词自动扩展，提升少儿口语查 1,000+ 矢量库召回率
+  for (const [zh, alts] of Object.entries(ZH_TO_EN_SYNONYMS)) {
+    if (clean.includes(zh)) {
+      tokens.add(zh);
+      for (const a of alts) tokens.add(a);
     }
   }
   return Array.from(tokens);
@@ -97,11 +179,12 @@ function scanDropInImagesSync(dirPath, urlPrefix) {
 function loadAllEntries(storageDir) {
   const seed = loadSeedManifest().map((e) => ({ ...e, source: e.source || "builtin-sprite" }));
   const dyn = loadDynamicIndexSync(storageDir);
+  const openmoji = loadOpenMojiIndexSync(storageDir);
   const dropAssets = scanDropInImagesSync(ASSETS_BANK_DIR, "/assets/visual-bank");
   const dropStorage = storageDir
     ? scanDropInImagesSync(path.join(storageDir, "visual-bank"), "/storage/visual-bank")
     : [];
-  const merged = [...dyn, ...dropStorage, ...dropAssets, ...seed];
+  const merged = [...dyn, ...dropStorage, ...dropAssets, ...openmoji, ...seed];
   const seenUrl = new Set();
   const deduped = [];
   for (const item of merged) {
@@ -121,33 +204,44 @@ function scoreEntry(entry, rawQuery, queryTokens, opts = {}) {
   let score = 0;
   const keywords = Array.isArray(entry.keywords) ? entry.keywords.map((k) => String(k).toLowerCase()) : [];
   const titleLower = String(entry.title || "").toLowerCase();
+  const zhTitleLower = String(entry.zhTitle || "").toLowerCase();
+
+  if (zhTitleLower && (qLower === zhTitleLower || queryTokens.includes(zhTitleLower))) {
+    score += 28;
+  } else if (titleLower && (qLower === titleLower || queryTokens.includes(titleLower))) {
+    score += 24;
+  }
 
   for (const kw of keywords) {
     if (!kw) continue;
-    if (qLower === kw) score += 20;
-    else if (qLower.includes(kw)) score += 10 + Math.min(8, kw.length * 2);
-    else if (kw.includes(qLower) && qLower.length >= 2) score += 8;
+    const allowSingle = kw.length === 1 && SINGLE_CHAR_NOUNS.has(kw);
+    if (qLower === kw) score += 22;
+    else if ((kw.length >= 2 || allowSingle) && qLower.includes(kw)) score += 10 + Math.min(8, kw.length * 2);
+    else if (qLower.length >= 2 && kw.includes(qLower)) score += 8;
   }
 
   for (const tok of queryTokens) {
-    if (tok.length < 1) continue;
-    if (titleLower.includes(tok)) score += 3;
+    if (tok.length < 2 && !SINGLE_CHAR_NOUNS.has(tok)) continue;
+    if (zhTitleLower && zhTitleLower === tok) score += 16;
+    else if (titleLower && titleLower === tok) score += 14;
+    else if (zhTitleLower && tok.length >= 2 && zhTitleLower.includes(tok)) score += 6;
+    else if (titleLower && tok.length >= 2 && titleLower.includes(tok)) score += 4;
     for (const kw of keywords) {
-      if (kw === tok) score += 9;
-      else if (kw.includes(tok) && tok.length >= 2) score += 4;
+      if (kw === tok) score += 12;
+      else if (tok.length >= 2 && kw.includes(tok)) score += 4;
     }
   }
 
   if (score <= 0) return 0;
-  if (opts.subject && entry.subject === opts.subject) score += 3;
-  if (opts.style && Array.isArray(entry.styleTags) && entry.styleTags.includes(opts.style)) score += 2;
-  if (entry.url) score += 1.5; // 真实图片微加权
+  if (opts.subject && entry.subject === opts.subject) score += 2.5;
+  if (opts.style && Array.isArray(entry.styleTags) && entry.styleTags.includes(opts.style)) score += 1.5;
+  if (entry.url) score += 1.5;
   return score;
 }
 
 function searchLocalAssets(query, opts = {}) {
   const storageDir = opts.storageDir || "";
-  const limit = Math.max(1, Math.min(20, Number(opts.limit) || 5));
+  const limit = Math.max(1, Math.min(40, Number(opts.limit) || 5));
   const onlyWithImage = Boolean(opts.onlyWithImage);
   const entries = loadAllEntries(storageDir);
   const queryTokens = tokenizeQuery(query);
@@ -159,7 +253,8 @@ function searchLocalAssets(query, opts = {}) {
     if (score > 0) {
       scored.push({
         id: entry.id,
-        title: entry.title,
+        title: entry.zhTitle ? `${entry.zhTitle} (${entry.title})` : entry.title,
+        zhTitle: entry.zhTitle || undefined,
         sprite: entry.sprite || undefined,
         url: entry.url || undefined,
         source: entry.source || "builtin-sprite",
@@ -391,15 +486,45 @@ async function resolveLessonVisualAssets(lesson, opts = {}) {
 
       if (card.kind === "visual-counter" && Array.isArray(card.groups)) {
         for (const grp of card.groups) {
-          const info = resolveSpriteInfo(grp.sprite, `${grp.label || ""} ${lesson.topic || ""}`);
+          const rawLabel = `${grp.label || ""} ${grp.sprite || ""}`.trim();
+          const info = resolveSpriteInfo(grp.sprite, `${rawLabel} ${lesson.topic || ""}`);
           grp.sprite = info.sprite;
           if (info.specific) cardHasSpecificSprite = true;
+          const keepAnimatedLift =
+            card.actionEffect === "lift-legs" && (grp.sprite === "chicken" || grp.sprite === "rabbit");
+          if (!grp.imageUrl && !keepAnimatedLift && !info.specific && rawLabel) {
+            const vecHit = searchLocalAssets(rawLabel, {
+              storageDir,
+              subject: lesson.subject,
+              style: lesson.vibeStyle,
+              limit: 1,
+              onlyWithImage: true,
+            });
+            if (vecHit.length && vecHit[0].score >= 14) {
+              grp.imageUrl = vecHit[0].url;
+              cardHasSpecificSprite = true;
+              stats.localHits++;
+            }
+          }
         }
       } else if (card.kind === "math-lab") {
         if (card.sprite || card.headline) {
           const info = resolveSpriteInfo(card.sprite, `${card.headline || ""} ${lesson.topic || ""}`);
           card.sprite = info.sprite;
           if (info.specific) cardHasSpecificSprite = true;
+          if (!card.imageUrl && !info.specific) {
+            const vecHit = searchLocalAssets(`${card.headline || ""} ${lesson.topic || ""}`, {
+              storageDir,
+              subject: lesson.subject,
+              style: lesson.vibeStyle,
+              limit: 1,
+              onlyWithImage: true,
+            });
+            if (vecHit.length && vecHit[0].score >= 16) {
+              card.imageUrl = vecHit[0].url;
+              stats.localHits++;
+            }
+          }
         }
       } else if (card.kind === "poem-recite") {
         const info = resolveSpriteInfo(card.sprite, `${card.title || ""} ${(card.lines || []).join(" ")} ${lesson.topic || ""}`);
@@ -419,34 +544,54 @@ async function resolveLessonVisualAssets(lesson, opts = {}) {
       }
       if (cardHasSpecificSprite) sceneHasSpecificSprite = true;
 
-      // Layer 1：本地图像 RAG 命中（story-picture / poem-recite / phonics-blend 带 assetQuery 时）
-      if (["story-picture", "poem-recite", "phonics-blend"].includes(card.kind) && !card.imageUrl && card.assetQuery) {
-        const localImg = searchLocalAssets(card.assetQuery, {
-          storageDir,
-          subject: lesson.subject,
-          style: lesson.vibeStyle,
-          limit: 1,
-          onlyWithImage: true,
-        });
-        if (localImg.length && localImg[0].score >= 8) {
-          card.imageUrl = localImg[0].url;
-          stats.localHits++;
-        } else if (enableWebFetch && !cardHasSpecificSprite && webTargets.length < 2) {
+      // Layer 1：本地图像 + 1,000+ OpenMoji 矢量图库 RAG 检索（story-picture / poem-recite / phonics-blend）
+      if (["story-picture", "poem-recite", "phonics-blend"].includes(card.kind) && !card.imageUrl) {
+        const lookupText =
+          card.assetQuery ||
+          (card.kind === "phonics-blend"
+            ? `${card.word || ""} ${card.meaning || ""}`
+            : card.kind === "poem-recite"
+              ? `${card.title || ""} ${card.focusChar?.char || ""}`
+              : `${card.headline || ""} ${lesson.topic || ""}`);
+        const localImg = lookupText.trim()
+          ? searchLocalAssets(lookupText, {
+              storageDir,
+              subject: lesson.subject,
+              style: lesson.vibeStyle,
+              limit: 1,
+              onlyWithImage: true,
+            })
+          : [];
+        const isScriptedAnim =
+          card.kind === "story-picture" &&
+          (card.sceneAction === "sail-arrows" || card.sceneAction === "lift-legs");
+        if (localImg.length) {
+          const top = localImg[0];
+          const isCuratedPhoto = top.source !== "openmoji-vector";
+          if (isCuratedPhoto && top.score >= 8) {
+            card.imageUrl = top.url;
+            stats.localHits++;
+          } else if (!isCuratedPhoto && !isScriptedAnim && top.score >= 16) {
+            card.imageUrl = top.url;
+            stats.localHits++;
+          }
+        }
+        if (!card.imageUrl && card.assetQuery && enableWebFetch && !cardHasSpecificSprite && webTargets.length < 2) {
           webTargets.push({ target: card, query: card.assetQuery });
         }
       }
     }
 
-    // 2. 场景级主视觉图（若带 assetQuery 且尚未设置 imageUrl，优先查本地 RAG；若无具体动画精灵兜底再排开源图库）
+    // 2. 场景级主视觉图（若带 assetQuery 且尚未设置 imageUrl，优先查本地非贴纸大图；若无具体动画精灵兜底再排开源图库）
     const sceneQuery = sc.props.assetQuery || "";
     if (!sc.props.imageUrl && sceneQuery) {
       const localScene = searchLocalAssets(sceneQuery, {
         storageDir,
         subject: lesson.subject,
         style: lesson.vibeStyle,
-        limit: 1,
+        limit: 3,
         onlyWithImage: true,
-      });
+      }).filter((x) => x.source !== "openmoji-vector");
       if (localScene.length && localScene[0].score >= 8) {
         sc.props.imageUrl = localScene[0].url;
         stats.localHits++;
@@ -481,16 +626,19 @@ async function resolveLessonVisualAssets(lesson, opts = {}) {
 
 function getAssetBankStats(storageDir) {
   const seed = loadSeedManifest();
+  const openmoji = loadOpenMojiIndexSync(storageDir);
   const dyn = loadDynamicIndexSync(storageDir);
   const dropAssets = scanDropInImagesSync(ASSETS_BANK_DIR, "/assets/visual-bank");
   const dropStorage = storageDir
     ? scanDropInImagesSync(path.join(storageDir, "visual-bank"), "/storage/visual-bank")
     : [];
   const cachedImages = dyn.length + dropAssets.length + dropStorage.length;
+  const vectorBankCount = openmoji.length;
   return {
     seedSprites: seed.length,
+    vectorBankCount,
     cachedImages,
-    totalSearchable: seed.length + cachedImages,
+    totalSearchable: seed.length + vectorBankCount + cachedImages,
   };
 }
 

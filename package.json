@@ -8,6 +8,7 @@
     "dev": "node --watch server.js",
     "test": "node --test tests/*.test.js",
     "build": "next build",
+    "assets:sync": "node scripts/sync-openmoji-bank.mjs",
     "check:deploy": "node scripts/check-deploy.mjs",
     "smoke": "node scripts/smoke-test.mjs",
     "diagnose:skilltree": "node scripts/diagnostics/check-skilltree-depth.js",

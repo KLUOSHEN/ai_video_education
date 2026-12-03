@@ -44,6 +44,10 @@ function parseRollingNumber(raw: string): { prefix: string; num: number; suffix:
   return { prefix: m[1] || "", num, suffix: m[3] || "" };
 }
 
+function isSvgUrl(url?: string): boolean {
+  return Boolean(url && /\.svg(?:$|\?)/i.test(url));
+}
+
 // ═════════════════════════════ 7 Silhouette Worlds ═════════════════════════════
 
 const SilhouetteWorld: React.FC<{
@@ -926,22 +930,47 @@ const StoryBeatOverlay: React.FC<{ card: StoryBeatVisual; beatFrame: number; fps
                     });
                     const splitShift = effect === "split" && idx >= Math.ceil(itemsCount / 2) ? 14 * effectP : 0;
                     const crossed = effect === "cross-out" && idx >= Math.ceil(itemsCount / 2);
+                    const useVectorImg =
+                      Boolean(grp.imageUrl) &&
+                      !(effect === "lift-legs" && (grp.sprite === "chicken" || grp.sprite === "rabbit"));
+                    const hopY = effect === "group" ? -Math.abs(Math.sin((globalFrame + idx * 5) / 7)) * 8 : Math.sin((globalFrame + idx * 5) / 14) * 2.5;
                     return (
                       <div
                         key={idx}
                         style={{
-                          transform: `scale(${Math.max(0.01, itemSp)}) translateX(${splitShift}px)`,
+                          position: "relative",
+                          transform: `scale(${Math.max(0.01, itemSp)}) translate(${splitShift}px, ${useVectorImg ? hopY : 0}px)`,
                           opacity: itemSp * (crossed ? 0.52 : 1),
                         }}
                       >
-                        <StorySprite
-                          id={grp.sprite}
-                          size={spriteSize}
-                          frame={globalFrame + idx * 5}
-                          styleId={spec.id}
-                          action={crossed ? "cross-out" : spriteAction}
-                          accent={accentA}
-                        />
+                        {useVectorImg ? (
+                          <>
+                            <Img
+                              src={grp.imageUrl!}
+                              style={{
+                                width: spriteSize,
+                                height: spriteSize,
+                                objectFit: "contain",
+                                filter: "drop-shadow(0 6px 10px rgba(0,0,0,0.22))",
+                              }}
+                            />
+                            {crossed && (
+                              <svg width={spriteSize} height={spriteSize} style={{ position: "absolute", inset: 0 }}>
+                                <line x1={14} y1={14} x2={spriteSize - 14} y2={spriteSize - 14} stroke="#EF4444" strokeWidth={6} strokeLinecap="round" />
+                                <line x1={spriteSize - 14} y1={14} x2={14} y2={spriteSize - 14} stroke="#EF4444" strokeWidth={6} strokeLinecap="round" />
+                              </svg>
+                            )}
+                          </>
+                        ) : (
+                          <StorySprite
+                            id={grp.sprite}
+                            size={spriteSize}
+                            frame={globalFrame + idx * 5}
+                            styleId={spec.id}
+                            action={crossed ? "cross-out" : spriteAction}
+                            accent={accentA}
+                          />
+                        )}
                       </div>
                     );
                   })}
@@ -1091,9 +1120,23 @@ const StoryBeatOverlay: React.FC<{ card: StoryBeatVisual; beatFrame: number; fps
                 );
               })}
             </div>
-            {card.sprite && (
+            {(card.imageUrl || card.sprite) && (
               <div style={{ flex: "0 0 210px", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, opacity: sp }}>
-                <StorySprite id={card.sprite} size={180} frame={globalFrame} styleId={spec.id} action="hop" accent={accentA} />
+                {card.imageUrl ? (
+                  <Img
+                    src={card.imageUrl}
+                    style={{
+                      width: 180,
+                      height: 180,
+                      objectFit: isSvgUrl(card.imageUrl) ? "contain" : "cover",
+                      borderRadius: isSvgUrl(card.imageUrl) ? 0 : 18,
+                      transform: `translateY(${Math.sin(globalFrame / 10) * 6}px)`,
+                      filter: "drop-shadow(0 10px 18px rgba(0,0,0,0.28))",
+                    }}
+                  />
+                ) : (
+                  <StorySprite id={card.sprite!} size={180} frame={globalFrame} styleId={spec.id} action="hop" accent={accentA} />
+                )}
               </div>
             )}
           </div>
@@ -1202,8 +1245,29 @@ const StoryBeatOverlay: React.FC<{ card: StoryBeatVisual; beatFrame: number; fps
                 </div>
               ) : null}
               {card.imageUrl ? (
-                <div style={{ width: 240, height: 150, borderRadius: 16, overflow: "hidden", border: `3px solid ${accentA}` }}>
-                  <Img src={card.imageUrl} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                <div
+                  style={{
+                    width: 240,
+                    height: 150,
+                    borderRadius: 16,
+                    overflow: "hidden",
+                    border: `3px solid ${accentA}`,
+                    background: isSvgUrl(card.imageUrl) ? spec.highlightFill : "transparent",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    padding: isSvgUrl(card.imageUrl) ? 10 : 0,
+                  }}
+                >
+                  <Img
+                    src={card.imageUrl}
+                    style={{
+                      width: "100%",
+                      height: "100%",
+                      objectFit: isSvgUrl(card.imageUrl) ? "contain" : "cover",
+                      filter: isSvgUrl(card.imageUrl) ? "drop-shadow(0 6px 12px rgba(0,0,0,0.22))" : undefined,
+                    }}
+                  />
                 </div>
               ) : card.sprite ? (
                 <StorySprite id={card.sprite} size={130} frame={globalFrame} styleId={spec.id} action="sparkle" accent={accentA} />
@@ -1240,8 +1304,29 @@ const StoryBeatOverlay: React.FC<{ card: StoryBeatVisual; beatFrame: number; fps
           {/* 左侧：卡通实物/插画框 */}
           <div style={{ flex: "0 0 320px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 20, borderRadius: 24, background: spec.highlightFill, border: `2.5px dashed ${accentA}` }}>
             {card.imageUrl ? (
-              <div style={{ width: 250, height: 220, borderRadius: 18, overflow: "hidden", border: `3px solid ${accentA}` }}>
-                <Img src={card.imageUrl} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+              <div
+                style={{
+                  width: 250,
+                  height: 220,
+                  borderRadius: 18,
+                  overflow: "hidden",
+                  border: isSvgUrl(card.imageUrl) ? "none" : `3px solid ${accentA}`,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  padding: isSvgUrl(card.imageUrl) ? 10 : 0,
+                }}
+              >
+                <Img
+                  src={card.imageUrl}
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    objectFit: isSvgUrl(card.imageUrl) ? "contain" : "cover",
+                    transform: isSvgUrl(card.imageUrl) ? `translateY(${Math.sin(globalFrame / 10) * 6}px)` : undefined,
+                    filter: isSvgUrl(card.imageUrl) ? "drop-shadow(0 8px 16px rgba(0,0,0,0.2))" : undefined,
+                  }}
+                />
               </div>
             ) : (
               <StorySprite id={card.sprite || "apple"} size={220} frame={globalFrame} styleId={spec.id} action="hop" accent={accentA} />
@@ -1348,16 +1433,29 @@ const StoryBeatOverlay: React.FC<{ card: StoryBeatVisual; beatFrame: number; fps
             }}
           >
             {card.imageUrl ? (
-              <Img
-                src={card.imageUrl}
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  objectFit: "cover",
-                  transform: `scale(${zoom})`,
-                  filter: spec.imgFilter,
-                }}
-              />
+              isSvgUrl(card.imageUrl) ? (
+                <Img
+                  src={card.imageUrl}
+                  style={{
+                    width: "82%",
+                    height: "82%",
+                    objectFit: "contain",
+                    transform: `translateY(${Math.sin(globalFrame / 12) * 8}px) scale(${0.98 + (zoom - 1) * 0.6})`,
+                    filter: "drop-shadow(0 14px 26px rgba(0,0,0,0.32))",
+                  }}
+                />
+              ) : (
+                <Img
+                  src={card.imageUrl}
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    objectFit: "cover",
+                    transform: `scale(${zoom})`,
+                    filter: spec.imgFilter,
+                  }}
+                />
+              )
             ) : (
               <>
                 <StorySprite

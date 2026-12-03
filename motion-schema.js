@@ -1112,12 +1112,18 @@ function normalizeStoryCard(raw) {
   if (kind === "visual-counter") {
     const groups = (Array.isArray(raw.groups) ? raw.groups : [])
       .slice(0, 2)
-      .map((g, i) => ({
-        sprite: cleanStr(g?.sprite, 24).toLowerCase() || (i === 0 ? "chicken" : "rabbit"),
-        label: cleanStr(g?.label, 14) || `第${i + 1}组`,
-        count: Math.round(clamp(g?.count, 1, 10, 3)),
-        ...(g?.badge ? { badge: cleanStr(g.badge, 14) } : {}),
-      }));
+      .map((g, i) => {
+        const gImg = typeof g?.imageUrl === "string" && SAFE_IMG_URL_RE.test(g.imageUrl.trim())
+          ? g.imageUrl.trim().slice(0, 300)
+          : undefined;
+        return {
+          sprite: cleanStr(g?.sprite, 24).toLowerCase() || (i === 0 ? "chicken" : "rabbit"),
+          label: cleanStr(g?.label, 14) || `第${i + 1}组`,
+          count: Math.round(clamp(g?.count, 1, 10, 3)),
+          ...(g?.badge ? { badge: cleanStr(g.badge, 14) } : {}),
+          ...(gImg ? { imageUrl: gImg } : {}),
+        };
+      });
     const effect = ["none", "lift-legs", "group", "cross-out", "split"].includes(raw.actionEffect)
       ? raw.actionEffect
       : "none";
@@ -1140,6 +1146,9 @@ function normalizeStoryCard(raw) {
         ...(st?.note ? { note: cleanStr(st.note, 26) } : {}),
         highlight: Boolean(st?.highlight),
       }));
+    const mlImg = typeof raw.imageUrl === "string" && SAFE_IMG_URL_RE.test(raw.imageUrl.trim())
+      ? raw.imageUrl.trim().slice(0, 300)
+      : undefined;
     return {
       kind,
       mode,
@@ -1153,6 +1162,7 @@ function normalizeStoryCard(raw) {
       ...(raw.tilt != null && Number.isFinite(Number(raw.tilt)) ? { tilt: Number(clamp(raw.tilt, -1, 1, 0).toFixed(2)) } : {}),
       ...(raw.answer ? { answer: cleanStr(raw.answer, 24) } : {}),
       ...(raw.sprite ? { sprite: cleanStr(raw.sprite, 24).toLowerCase() } : {}),
+      ...(mlImg ? { imageUrl: mlImg } : {}),
     };
   }
   if (kind === "poem-recite") {

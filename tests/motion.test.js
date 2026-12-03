@@ -873,4 +873,79 @@ test("分科专属导演 Prompt 差异化 + 5种新视觉组件归一化 + 3层�
 
   // 5. 免费英语童声已在 EDGE_VOICES 白名单中
   assert.ok(EDGE_TTS.EDGE_VOICES.includes("en-US-AnaNeural"));
+
+  // 6. OpenMoji 矢量库索引加载、中文同义词检索与 visual-counter 矢量自动挂载
+  const tmpOm = await fs.mkdtemp(path.join(os.tmpdir(), "ai-edu-om-"));
+  try {
+    await fs.mkdir(path.join(tmpOm, "visual-bank"), { recursive: true });
+    await fs.writeFile(
+      path.join(tmpOm, "visual-bank", "openmoji-index.json"),
+      JSON.stringify([
+        {
+          id: "om-1f996",
+          hex: "1F996",
+          title: "T-Rex",
+          zhTitle: "霸王龙",
+          url: "/storage/visual-bank/openmoji/1F996.svg",
+          source: "openmoji-vector",
+          category: "animals-nature",
+          subject: "math",
+          styleTags: ["clay", "farm"],
+          keywords: ["霸王龙", "t-rex", "dinosaur"],
+        },
+        {
+          id: "om-1f349",
+          hex: "1F349",
+          title: "watermelon",
+          zhTitle: "西瓜",
+          url: "/storage/visual-bank/openmoji/1F349.svg",
+          source: "openmoji-vector",
+          category: "food-drink",
+          subject: "math",
+          styleTags: ["clay", "farm"],
+          keywords: ["西瓜", "watermelon", "fruit"],
+        },
+      ]),
+      "utf8",
+    );
+    const omStats = VISUAL_RAG.getAssetBankStats(tmpOm);
+    assert.equal(omStats.vectorBankCount, 2);
+    assert.ok(omStats.totalSearchable >= 34);
+
+    const dinoHits = VISUAL_RAG.searchLocalAssets("恐龙", { storageDir: tmpOm, onlyWithImage: true });
+    assert.equal(dinoHits[0].url, "/storage/visual-bank/openmoji/1F996.svg");
+
+    const mathDinoLesson = {
+      subject: "math",
+      vibeStyle: "farm",
+      topic: "恐龙分西瓜",
+      scenes: [
+        {
+          props: { world: "cosmos-grid" },
+          beats: [
+            {
+              narration: "3 只小恐龙分 6 个西瓜！",
+              action: {
+                storyCard: {
+                  kind: "visual-counter",
+                  headline: "恐龙分西瓜",
+                  groups: [
+                    { sprite: "dinosaur", label: "小恐龙", count: 3 },
+                    { sprite: "watermelon", label: "大西瓜", count: 6 },
+                  ],
+                  actionEffect: "group",
+                },
+              },
+            },
+          ],
+        },
+      ],
+    };
+    await VISUAL_RAG.resolveLessonVisualAssets(mathDinoLesson, { storageDir: tmpOm, enableWebFetch: false });
+    const grps = mathDinoLesson.scenes[0].beats[0].action.storyCard.groups;
+    assert.equal(grps[0].imageUrl, "/storage/visual-bank/openmoji/1F996.svg");
+    assert.equal(grps[1].imageUrl, "/storage/visual-bank/openmoji/1F349.svg");
+  } finally {
+    await fs.rm(tmpOm, { recursive: true, force: true });
+  }
 });

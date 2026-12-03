@@ -115,7 +115,28 @@ export const MotionStageClient: React.FC = () => {
   const [tokenUsage, setTokenUsage] = useState<TokenUsageInfo | null>(null);
   const [historyItems, setHistoryItems] = useState<HistoryLessonItem[]>([]);
   const [staleServerWarn, setStaleServerWarn] = useState(false);
-  const [assetBankStats, setAssetBankStats] = useState<{ seedSprites: number; cachedImages: number } | null>(null);
+  const [assetBankStats, setAssetBankStats] = useState<{
+    seedSprites: number;
+    vectorBankCount?: number;
+    cachedImages: number;
+    totalSearchable?: number;
+  } | null>(null);
+  const [assetDrawerOpen, setAssetDrawerOpen] = useState(false);
+  const [assetSearchQuery, setAssetSearchQuery] = useState("恐龙");
+  const [assetSearchItems, setAssetSearchItems] = useState<Array<{ id: string; title: string; url?: string; source?: string }>>([]);
+
+  const runAssetSearch = useCallback((q: string) => {
+    const clean = q.trim();
+    if (!clean) return;
+    fetch(`/api/v1/assets/search?q=${encodeURIComponent(clean)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((p) => {
+        if (Array.isArray(p?.data?.items)) {
+          setAssetSearchItems(p.data.items.filter((x: { url?: string }) => Boolean(x.url)).slice(0, 12));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const playerRef = useRef<PlayerRef>(null);
   const bgmFileRef = useRef<HTMLInputElement | null>(null);
@@ -522,20 +543,27 @@ export const MotionStageClient: React.FC = () => {
               <span style={{ fontSize: 11, color: "#94A3B8" }}>{activeModel}</span>
             )}
             {assetBankStats && (
-              <span
-                title="内置动画矢量精灵 + 开源/本地自成长图像库（RAG 零成本优先复用）"
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !assetDrawerOpen;
+                  setAssetDrawerOpen(next);
+                  if (next && assetSearchItems.length === 0) runAssetSearch(assetSearchQuery);
+                }}
+                title="点击检索预览本地统一画风矢量图库（OpenMoji CC-BY-SA-4.0 + 动画精灵）"
                 style={{
                   fontSize: 11,
                   fontWeight: 700,
-                  padding: "3px 9px",
+                  padding: "4px 10px",
                   borderRadius: 999,
-                  background: "rgba(56, 189, 248, 0.12)",
-                  border: "1px solid rgba(56, 189, 248, 0.32)",
+                  background: assetDrawerOpen ? "rgba(56, 189, 248, 0.24)" : "rgba(56, 189, 248, 0.12)",
+                  border: "1px solid rgba(56, 189, 248, 0.36)",
                   color: "#7DD3FC",
+                  cursor: "pointer",
                 }}
               >
-                🖼️ 视觉素材库：{assetBankStats.seedSprites} 精灵 + {assetBankStats.cachedImages} 缓存图
-              </span>
+                🖼️ 本地矢量库：{(assetBankStats.totalSearchable ?? (assetBankStats.seedSprites + (assetBankStats.vectorBankCount || 0) + assetBankStats.cachedImages)).toLocaleString()} 张 🔍
+              </button>
             )}
           </div>
 
@@ -566,6 +594,113 @@ export const MotionStageClient: React.FC = () => {
             </button>
           </div>
         </header>
+
+        {assetDrawerOpen && (
+          <div
+            style={{
+              padding: "14px 16px",
+              borderRadius: 14,
+              background: "rgba(15, 23, 42, 0.85)",
+              border: "1px solid rgba(56, 189, 248, 0.3)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 10,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 13, fontWeight: 800, color: "#E0F2FE" }}>
+                🎨 本地矢量图库检索（{assetBankStats?.vectorBankCount || 0} 张 OpenMoji 矢量 + {assetBankStats?.seedSprites || 32} 个动画精灵）
+              </span>
+              <input
+                type="text"
+                value={assetSearchQuery}
+                onChange={(e) => setAssetSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    runAssetSearch(assetSearchQuery);
+                  }
+                }}
+                placeholder="输入中/英文关键词，如 恐龙、梨、西瓜、rocket…"
+                style={{
+                  flex: "1 1 200px",
+                  maxWidth: 280,
+                  padding: "6px 10px",
+                  borderRadius: 8,
+                  background: "#0F172A",
+                  border: "1px solid rgba(148,163,184,0.3)",
+                  color: "#F8FAFC",
+                  fontSize: 12,
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => runAssetSearch(assetSearchQuery)}
+                style={{
+                  border: "none",
+                  borderRadius: 8,
+                  padding: "6px 12px",
+                  background: "#0284C7",
+                  color: "#FFF",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                搜索
+              </button>
+              {["恐龙", "梨", "西瓜", "长颈鹿", "蝴蝶", "火箭", "熊猫", "帆船"].map((kw) => (
+                <button
+                  key={kw}
+                  type="button"
+                  onClick={() => {
+                    setAssetSearchQuery(kw);
+                    runAssetSearch(kw);
+                  }}
+                  style={{
+                    border: "1px solid rgba(148,163,184,0.25)",
+                    borderRadius: 999,
+                    padding: "3px 9px",
+                    background: "rgba(7,11,20,0.6)",
+                    color: "#CBD5E1",
+                    fontSize: 11,
+                    cursor: "pointer",
+                  }}
+                >
+                  {kw}
+                </button>
+              ))}
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(112px, 1fr))", gap: 8 }}>
+              {assetSearchItems.map((it) => (
+                <div
+                  key={it.id}
+                  style={{
+                    padding: "8px 6px",
+                    borderRadius: 10,
+                    background: "rgba(248, 250, 252, 0.06)",
+                    border: "1px solid rgba(148,163,184,0.16)",
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    gap: 4,
+                  }}
+                >
+                  {it.url && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={it.url} alt={it.title} style={{ width: 54, height: 54, objectFit: "contain" }} />
+                  )}
+                  <span style={{ fontSize: 11, color: "#E2E8F0", textAlign: "center", lineHeight: 1.25 }}>
+                    {it.title.slice(0, 16)}
+                  </span>
+                </div>
+              ))}
+              {assetSearchItems.length === 0 && (
+                <span style={{ fontSize: 12, color: "#94A3B8" }}>暂无匹配结果，试试输入“恐龙 / 苹果 / 帆船 / 火箭”。</span>
+              )}
+            </div>
+          </div>
+        )}
 
         {staleServerWarn && (
           <div

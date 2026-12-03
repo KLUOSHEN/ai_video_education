@@ -621,7 +621,7 @@ export type StoryBeatVisual =
       kind: "visual-counter";
       headline: string;
       sub?: string;
-      groups: Array<{ sprite: string; label: string; count: number; badge?: string }>;
+      groups: Array<{ sprite: string; label: string; count: number; badge?: string; imageUrl?: string }>;
       actionEffect?: "none" | "lift-legs" | "group" | "cross-out" | "split";
       equation?: string;
       callout?: string;
@@ -639,6 +639,7 @@ export type StoryBeatVisual =
       tilt?: number;
       answer?: string;
       sprite?: string;
+      imageUrl?: string;
     }
   | {
       kind: "poem-recite";
