@@ -1554,8 +1554,9 @@ async function generateMotionLessonStaged(query, persona, style, taskId, onProgr
 }
 
 // ── 阿里云百炼 Qwen-Image 3.0 电影感场景氛围配图（最多并发绘制 3 幕，单张失败自动回退纯黑金程序化舞台）──
-async function generateMotionSceneImages(taskId, lesson, onProgress) {
+async function generateMotionSceneImages(taskId, lesson, onProgress, opts = {}) {
   if (!QWEN_IMAGE.hasQwenImageKey()) return { total: 0, done: 0, failed: 0 };
+  const storybookMode = Boolean(opts.storybookMode);
   const candidates = [];
   (lesson.scenes || []).forEach((sc, si) => {
     const prompt = sc?.props?.imagePrompt;
@@ -1564,8 +1565,19 @@ async function generateMotionSceneImages(taskId, lesson, onProgress) {
       candidates.push({ si, prompt, priority });
     }
   });
+  // 精品绘本模式：为关键 2 幕（第 1 幕开篇 + 第 3/4 幕高潮）自动构造无字少儿绘本级主图提示词
+  if (storybookMode && candidates.length === 0 && Array.isArray(lesson.scenes) && lesson.scenes.length > 0) {
+    const keyIndices = lesson.scenes.length >= 3 ? [0, 2] : [0];
+    for (const si of keyIndices) {
+      const sc = lesson.scenes[si];
+      if (!sc || sc.props?.imageUrl) continue;
+      const firstLine = String(sc.beats?.[0]?.narration || "").trim();
+      const autoPrompt = `儿童绘本插画主视觉场景：${lesson.topic || sc.title}，${sc.title}，${firstLine}，画面充满童趣故事感，主角生动可爱，宽幅电影构图`.slice(0, 200);
+      candidates.push({ si, prompt: autoPrompt, priority: si === 0 ? 0 : 1 });
+    }
+  }
   candidates.sort((a, b) => a.priority - b.priority || a.si - b.si);
-  const jobs = candidates.slice(0, 3);
+  const jobs = candidates.slice(0, storybookMode ? 2 : 3);
   if (!jobs.length) return { total: 0, done: 0, failed: 0 };
 
   const imgDir = path.join(STORAGE_DIR, "images");
@@ -1583,6 +1595,7 @@ async function generateMotionSceneImages(taskId, lesson, onProgress) {
         const file = path.join("images", `mi-${String(taskId).slice(0, 8)}-${batchId}-s${job.si}.${res.ext}`);
         await fs.writeFile(path.join(STORAGE_DIR, file), res.buf);
         lesson.scenes[job.si].props.imageUrl = publicAsset(file);
+        if (storybookMode) lesson.scenes[job.si].props.storybookArt = true;
         try {
           await VISUAL_ASSET_RAG.registerGeneratedAsset({
             storageDir: STORAGE_DIR,
@@ -2356,7 +2369,8 @@ async function api(req, res, url, id) {
     const grade = MOTION_SCHEMA.K12_GRADES.includes(rawGrade) ? rawGrade : "primary";
     const rawVibeStyle = String(input.vibeStyle || input.vibe_style || "auto").trim();
     const vibeStyle = MOTION_SCHEMA.VIBE_STYLES.includes(rawVibeStyle) ? rawVibeStyle : "auto";
-    const enableImages = input.enableImages !== false && input.enable_images !== false;
+    const storybookMode = Boolean(input.storybookMode || input.storybook_mode);
+    const enableImages = storybookMode || (input.enableImages !== false && input.enable_images !== false);
     const enableWebSearch = input.enableWebSearch !== false && input.enable_web_search !== false;
     const explicitVoice = typeof input.voice === "string" && input.voice.trim() ? input.voice.trim() : "";
     const defaultSubjectVoice = subject === "math" ? "zh-CN-YunxiNeural" : "zh-CN-XiaoxiaoNeural";
@@ -2445,9 +2459,12 @@ async function api(req, res, url, id) {
         } catch (ragErr) {
           log("visual_rag.error", { taskId, message: ragErr.message });
         }
-        const hasImageJobs = enableImages && QWEN_IMAGE.hasQwenImageKey() && (lesson.scenes || []).some((s) => s?.props?.imagePrompt && !s?.props?.imageUrl);
+        const hasPromptJobs = (lesson.scenes || []).some((s) => s?.props?.imagePrompt && !s?.props?.imageUrl);
+        const hasImageJobs = enableImages && QWEN_IMAGE.hasQwenImageKey() && (storybookMode || hasPromptJobs);
         if (hasImageJobs) {
-          const imgTotal = (lesson.scenes || []).filter((s) => s?.props?.imagePrompt && !s?.props?.imageUrl).slice(0, 3).length;
+          const imgTotal = hasPromptJobs
+            ? (lesson.scenes || []).filter((s) => s?.props?.imagePrompt && !s?.props?.imageUrl).slice(0, storybookMode ? 2 : 3).length
+            : Math.min(2, (lesson.scenes || []).length);
           await store.update("coursewareTasks", taskId, {
             lesson,
             pages: buildMotionPagesMirror(lesson),
@@ -2466,7 +2483,7 @@ async function api(req, res, url, id) {
                 progress: 56 + Math.round((im.done / Math.max(im.total, 1)) * (voice === "none" ? 40 : 22)),
               })
               .catch(() => {});
-          });
+          }, { storybookMode });
         }
         const pages = buildMotionPagesMirror(lesson);
         const ttsBaseProgress = hasImageJobs ? 78 : 62;

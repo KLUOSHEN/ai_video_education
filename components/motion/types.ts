@@ -676,6 +676,16 @@ export type StoryBeatVisual =
       imageUrl?: string;
       assetQuery?: string;
       badges?: string[];
+    }
+  | {
+      kind: "quiz-countdown";
+      kicker?: string;
+      question: string;
+      options: string[];
+      answerIndex: number;
+      answerExplain?: string;
+      sprite?: string;
+      countdownSec?: number;
     };
 
 export interface StoryStageProps {
@@ -684,6 +694,8 @@ export interface StoryStageProps {
   /** Optional Qwen-Image 3.0 or Visual-RAG background image blended gently into the world */
   imageUrl?: string;
   imagePrompt?: string;
+  /** True when rendered in Storybook Picture-Book Enhanced Mode (full-bleed Ken Burns + light foreground) */
+  storybookArt?: boolean;
   /** Optional visual RAG search query for scene-level illustration */
   assetQuery?: string;
   /** Optional prop highlight inside world (e.g. "pole" 7m wooden beam) */

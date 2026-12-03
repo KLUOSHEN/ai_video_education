@@ -119,6 +119,8 @@ export const MotionStageClient: React.FC = () => {
   const [genVoice, setGenVoice] = useState<string>(SUBJECT_META[resolvedInitialSubject].defaultVoice);
   const [genWebSearch, setGenWebSearch] = useState(true);
   const [genImages, setGenImages] = useState(false);
+  const [storybookMode, setStorybookMode] = useState(false);
+  const [showCompanion, setShowCompanion] = useState(true);
   const [bgmChoice, setBgmChoice] = useState<"auto" | BgmMood | "off">("auto");
   const [customBgmUrl, setCustomBgmUrl] = useState<string | null>(null);
   const [customBgmName, setCustomBgmName] = useState<string>("");
@@ -329,7 +331,8 @@ export const MotionStageClient: React.FC = () => {
             styleMode: genStyleMode,
             vibeStyle: selectedStyle,
             enableWebSearch: genWebSearch,
-            enableImages: genImages,
+            enableImages: storybookMode || genImages,
+            storybookMode,
             voice: finalVoice,
             source: "motion-stage",
           }),
@@ -346,7 +349,7 @@ export const MotionStageClient: React.FC = () => {
         setGenError(err instanceof Error ? err.message : "提交生成失败");
       }
     },
-    [genImages, genQuery, genStyleMode, genVoice, genWebSearch, generating, grade, selectedStyle, subject],
+    [genImages, genQuery, genStyleMode, genVoice, genWebSearch, generating, grade, selectedStyle, storybookMode, subject],
   );
 
   // 从首页/探索广场带参数跳转过来时自动启动生成
@@ -476,8 +479,8 @@ export const MotionStageClient: React.FC = () => {
   const vibeStyleOverride = previewStyleOverride === "auto" ? null : previewStyleOverride;
   const effectiveSubtitles = lesson.subject === "chinese" ? true : showSubtitles;
   const inputProps = useMemo(
-    () => ({ lesson, showSubtitles: effectiveSubtitles, bgmOverride, vibeStyleOverride, customBgmUrl }),
-    [bgmOverride, customBgmUrl, effectiveSubtitles, lesson, vibeStyleOverride],
+    () => ({ lesson, showSubtitles: effectiveSubtitles, showCompanion, bgmOverride, vibeStyleOverride, customBgmUrl }),
+    [bgmOverride, customBgmUrl, effectiveSubtitles, lesson, showCompanion, vibeStyleOverride],
   );
 
   // Full-bleed embed mode for watch.html
@@ -598,6 +601,7 @@ export const MotionStageClient: React.FC = () => {
               lesson={lesson}
               totalFrames={timeline.totalFrames}
               showSubtitles={effectiveSubtitles}
+              showCompanion={showCompanion}
               bgmOverride={bgmOverride}
               vibeStyleOverride={vibeStyleOverride}
               customBgmUrl={customBgmUrl}
@@ -925,6 +929,25 @@ export const MotionStageClient: React.FC = () => {
               </span>
             )}
             <button
+              type="button"
+              disabled={generating}
+              onClick={() => setStorybookMode((v) => !v)}
+              title="开启后由 Qwen-Image 3.0 只为关键 2 幕绘制无字绘本级主图 + Ken Burns 慢推镜"
+              style={{
+                border: `1.5px solid ${storybookMode ? "#FBBF24" : "rgba(148, 163, 184, 0.28)"}`,
+                background: storybookMode ? "rgba(251, 191, 36, 0.18)" : "rgba(7, 11, 20, 0.65)",
+                color: storybookMode ? "#FDE68A" : "#CBD5E1",
+                borderRadius: 12,
+                padding: "10px 14px",
+                fontSize: 13,
+                fontWeight: 800,
+                cursor: generating ? "not-allowed" : "pointer",
+                whiteSpace: "nowrap",
+              }}
+            >
+              🎨 精品绘本：{storybookMode ? "开" : "关"}
+            </button>
+            <button
               type="submit"
               disabled={generating || !genQuery.trim()}
               style={{
@@ -1018,6 +1041,18 @@ export const MotionStageClient: React.FC = () => {
                   }}
                 >
                   🌐 联网查证：{genWebSearch ? "开" : "关"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCompanion((v) => !v)}
+                  style={{
+                    border: `1px solid ${showCompanion ? "#34D399" : "rgba(148,163,184,0.25)"}`,
+                    background: showCompanion ? "rgba(52,211,153,0.14)" : "transparent",
+                    color: showCompanion ? "#6EE7B7" : "#94A3B8",
+                    borderRadius: 8, padding: "6px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer",
+                  }}
+                >
+                  🧸 陪伴小主角：{showCompanion ? "开" : "关"}
                 </button>
                 <button
                   type="button"

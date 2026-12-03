@@ -28,6 +28,8 @@ import { VisualCalloutScene } from "./VisualCalloutScene";
 export type MotionLessonProps = {
   lesson: MotionLessonData;
   showSubtitles?: boolean;
+  /** Optional toggle for K12 companion mascot host (default true) */
+  showCompanion?: boolean;
   /** Optional runtime override for BGM mood ("off" disables BGM) */
   bgmOverride?: BgmMood | "off" | null;
   /** Optional runtime override for Vibe multi-style pack */
@@ -39,6 +41,7 @@ export type MotionLessonProps = {
 export const MotionLesson: React.FC<MotionLessonProps> = ({
   lesson,
   showSubtitles = true,
+  showCompanion = true,
   bgmOverride = null,
   vibeStyleOverride = null,
   customBgmUrl = null,
@@ -161,6 +164,8 @@ export const MotionLesson: React.FC<MotionLessonProps> = ({
               beats={sc.beats}
               durationInFrames={sc.durationInFrames}
               vibeStyle={activeVibeStyleId}
+              subject={lesson.subject}
+              showCompanion={showCompanion}
               sceneIndex={sc.sceneIndex}
               topic={lesson.topic}
               showCaptions={effectiveShowSubtitles}
@@ -274,6 +279,36 @@ export const MotionLesson: React.FC<MotionLessonProps> = ({
           <Sequence key={`sfx-${b.beat.id}`} from={b.globalStart} durationInFrames={durFrames}>
             <Audio src={sfxUri} volume={vol} />
           </Sequence>
+        );
+      })}
+
+      {/* 3-2-1 问答互动倒计时嘀嗒 + 叮咚揭晓音效 */}
+      {timeline.flatBeats.map((b) => {
+        if (b.beat.action?.storyCard?.kind !== "quiz-countdown") return null;
+        const beatDur = Math.max(1, b.globalEnd - b.globalStart);
+        const revealOffset = Math.max(45, Math.round(beatDur * 0.62));
+        const tickUri = getSfxUri("tick");
+        const chimeUri = getSfxUri("chime");
+        const tickDur = Math.max(15, Math.ceil(getSfxDurationSec("tick") * fps) + 4);
+        const chimeDur = Math.max(24, Math.ceil(getSfxDurationSec("chime") * fps) + 6);
+        return (
+          <React.Fragment key={`qcd-${b.beat.id}`}>
+            {tickUri &&
+              [0, 1, 2].map((k) => (
+                <Sequence
+                  key={`qcd-t-${k}`}
+                  from={b.globalStart + Math.round((revealOffset * k) / 3)}
+                  durationInFrames={tickDur}
+                >
+                  <Audio src={tickUri} volume={SFX_VOLUME.tick ?? 0.32} />
+                </Sequence>
+              ))}
+            {chimeUri && (
+              <Sequence from={b.globalStart + revealOffset} durationInFrames={chimeDur}>
+                <Audio src={chimeUri} volume={SFX_VOLUME.chime ?? 0.42} />
+              </Sequence>
+            )}
+          </React.Fragment>
         );
       })}
 

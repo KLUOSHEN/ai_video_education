@@ -959,4 +959,49 @@ test("分科专属导演 Prompt 差异化 + 5种新视觉组件归一化 + 3层�
   } finally {
     await fs.rm(tmpOm, { recursive: true, force: true });
   }
+
+  // 7. 第二梯队：quiz-countdown 3-2-1 互动倒计时卡、storybookArt 标志与三科分镜 Prompt 校验
+  const { lesson: quizLesson } = MOTION_SCHEMA.validateMotionLesson(
+    {
+      subject: "math",
+      grade: "primary",
+      vibeStyle: "rpg",
+      scenes: [
+        {
+          template: "story-stage",
+          title: "互动倒计时测试",
+          props: { world: "cosmos-grid", storybookArt: true, imageUrl: "/storage/images/hero.png" },
+          beats: [
+            {
+              narration: "小朋友猜一猜！",
+              action: {
+                storyCard: {
+                  kind: "quiz-countdown",
+                  question: "6 ÷ 2 等于几？",
+                  options: ["3", "4"],
+                  answerIndex: 99,
+                  answerExplain: "二三得六！",
+                },
+              },
+            },
+          ],
+        },
+      ],
+    },
+    { query: "互动测试", styleMode: "story", subject: "math", grade: "primary" },
+  );
+  assert.equal(quizLesson.scenes[0].props.storybookArt, true);
+  const qCard = quizLesson.scenes[0].beats[0].action.storyCard;
+  assert.equal(qCard.kind, "quiz-countdown");
+  assert.equal(qCard.answerIndex, 1);
+  assert.equal(qCard.countdownSec, 3);
+  for (const sub of ["chinese", "math", "english"]) {
+    const sp = MOTION_SCHEMA.buildMotionScenePrompt(
+      { template: "story-stage", world: "gate-crowd", kicker: "02", title: "测试", goal: "互动" },
+      1,
+      5,
+      { query: "测试", subject: sub, grade: "primary", vibeStyle: "gufeng" },
+    );
+    assert.ok(sp.system.includes("quiz-countdown"), `${sub} scene system should include quiz-countdown`);
+  }
 });

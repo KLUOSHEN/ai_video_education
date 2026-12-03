@@ -8,6 +8,7 @@ export interface Mp4ExportButtonProps {
   lesson: MotionLessonData;
   totalFrames: number;
   showSubtitles: boolean;
+  showCompanion?: boolean;
   bgmOverride: BgmMood | "off" | null;
   vibeStyleOverride: VibeStyleId | null;
   customBgmUrl: string | null;
@@ -17,6 +18,7 @@ export const Mp4ExportButton: React.FC<Mp4ExportButtonProps> = ({
   lesson,
   totalFrames,
   showSubtitles,
+  showCompanion = true,
   bgmOverride,
   vibeStyleOverride,
   customBgmUrl,
@@ -104,6 +106,7 @@ export const Mp4ExportButton: React.FC<Mp4ExportButtonProps> = ({
         inputProps: {
           lesson,
           showSubtitles,
+          showCompanion,
           bgmOverride,
           vibeStyleOverride,
           customBgmUrl,

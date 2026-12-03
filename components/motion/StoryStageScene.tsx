@@ -2,9 +2,10 @@
 
 import React from "react";
 import { AbsoluteFill, Easing, Img, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { CompanionHost, type CompanionMood } from "./CompanionHost";
 import { deriveWordTimings } from "./primitives";
 import { StorySprite, type StorySpriteAction } from "./StorySprites";
-import type { ComputedBeatRange, StoryBeatVisual, StoryStageProps, StoryWorldId, VibeStyleId } from "./types";
+import type { ComputedBeatRange, K12Subject, StoryBeatVisual, StoryStageProps, StoryWorldId, VibeStyleId } from "./types";
 import { resolveVibeStyle, VibeBackdrop, type VibeStyleSpec } from "./vibeStyles";
 
 /**
@@ -360,9 +361,10 @@ const SilhouetteWorld: React.FC<{
 
 // ═════════════════════════════ 9 Beat Narrative Modules (Style-Aware across all 15 K12 styles!) ═════════════════════════════
 
-const StoryBeatOverlay: React.FC<{ card: StoryBeatVisual; beatFrame: number; fps: number; spec: VibeStyleSpec; globalFrame: number }> = ({
+const StoryBeatOverlay: React.FC<{ card: StoryBeatVisual; beatFrame: number; beatDur: number; fps: number; spec: VibeStyleSpec; globalFrame: number }> = ({
   card,
   beatFrame,
+  beatDur,
   fps,
   spec,
   globalFrame,
@@ -1522,7 +1524,170 @@ const StoryBeatOverlay: React.FC<{ card: StoryBeatVisual; beatFrame: number; fps
     );
   }
 
-  // 14. 章节黑幕/风格落幕片名卡
+  // 14. 小朋友猜一猜 · 3-2-1 互动倒计时拍
+  if (card.kind === "quiz-countdown") {
+    const cardTextInk = spec.id === "cards" ? "#1E1B17" : ink;
+    const cardTextMuted = spec.id === "cards" ? "#5A5248" : muted;
+    const options = (card.options && card.options.length ? card.options : ["选项 A", "选项 B"]).slice(0, 3);
+    const ansIdx = Math.max(0, Math.min(options.length - 1, card.answerIndex ?? 0));
+    const revealFrame = Math.max(45, Math.round(beatDur * 0.62));
+    const revealed = beatFrame >= revealFrame;
+    const cdProgress = Math.min(1, beatFrame / Math.max(1, revealFrame));
+    const countNum = revealed ? 0 : Math.max(1, 3 - Math.floor(cdProgress * 3));
+    const secLocal = (cdProgress * 3) % 1;
+    const countPop = revealed
+      ? spring({ frame: beatFrame - revealFrame, fps, config: { damping: 10, stiffness: 170 } })
+      : 1 + 0.22 * Math.max(0, 1 - secLocal * 3.2);
+    const ringCircumference = 2 * Math.PI * 52;
+    const ringOffset = revealed ? 0 : ringCircumference * cdProgress;
+    const optionLabels = ["A", "B", "C"];
+
+    return (
+      <AbsoluteFill style={{ padding: "84px 130px 185px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div
+          style={{
+            width: "100%",
+            maxWidth: 1420,
+            padding: "34px 44px",
+            borderRadius: cardRadius + 8,
+            background: cardBg,
+            border: revealed ? "3px solid #22C55E" : cardBorder,
+            boxShadow: cardShadow,
+            display: "flex",
+            flexDirection: "column",
+            gap: 24,
+            opacity: sp,
+          }}
+        >
+          {/* 顶部题干 + 3-2-1 环形倒计时 */}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 28 }}>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontFamily: MONO, fontSize: 22, fontWeight: 900, color: accentB, letterSpacing: 3 }}>
+                {card.kicker || "🤔 小朋友猜一猜 · 3秒互动"}
+              </div>
+              <div style={{ fontFamily: dispFont, fontSize: 52, fontWeight: 900, color: accentA, marginTop: 8, lineHeight: 1.2, textShadow: varietyOutline }}>
+                {card.question}
+              </div>
+            </div>
+
+            {/* 3-2-1 炫酷倒计时环 */}
+            <div style={{ position: "relative", width: 132, height: 132, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <svg width={132} height={132} viewBox="0 0 132 132" style={{ transform: "rotate(-90deg)" }}>
+                <circle cx={66} cy={66} r={52} fill="none" stroke="rgba(148,163,184,0.25)" strokeWidth={11} />
+                <circle
+                  cx={66}
+                  cy={66}
+                  r={52}
+                  fill="none"
+                  stroke={revealed ? "#22C55E" : countNum === 1 ? "#EF4444" : accentA}
+                  strokeWidth={11}
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                />
+              </svg>
+              <div
+                style={{
+                  position: "absolute",
+                  fontFamily: MONO,
+                  fontSize: revealed ? 42 : 54,
+                  fontWeight: 900,
+                  color: revealed ? "#22C55E" : countNum === 1 ? "#EF4444" : accentA,
+                  transform: `scale(${countPop})`,
+                }}
+              >
+                {revealed ? "🎉" : countNum}
+              </div>
+            </div>
+          </div>
+
+          {/* 2-3 个卡通选项卡片 */}
+          <div style={{ display: "grid", gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`, gap: 20 }}>
+            {options.map((opt, oi) => {
+              const isAnswer = oi === ansIdx;
+              const optSp = spring({ frame: beatFrame - oi * 4, fps, config: { damping: 12, stiffness: 140 } });
+              const bg = revealed
+                ? isAnswer
+                  ? "rgba(34, 197, 94, 0.22)"
+                  : "rgba(148, 163, 184, 0.08)"
+                : spec.highlightFill;
+              const borderCol = revealed
+                ? isAnswer
+                  ? "#22C55E"
+                  : "rgba(148, 163, 184, 0.22)"
+                : accentA;
+              return (
+                <div
+                  key={oi}
+                  style={{
+                    padding: "22px 24px",
+                    borderRadius: cardRadius + 4,
+                    background: bg,
+                    border: `3px solid ${borderCol}`,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 16,
+                    opacity: optSp * (revealed && !isAnswer ? 0.48 : 1),
+                    transform: `scale(${revealed && isAnswer ? 1.04 : 1})`,
+                    boxShadow: revealed && isAnswer ? "0 12px 28px rgba(34,197,94,0.32)" : "none",
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 44,
+                      height: 44,
+                      borderRadius: "50%",
+                      background: revealed && isAnswer ? "#22C55E" : accentB,
+                      color: "#FFF",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontFamily: MONO,
+                      fontSize: 24,
+                      fontWeight: 900,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {revealed && isAnswer ? "✓" : optionLabels[oi]}
+                  </span>
+                  <span style={{ fontFamily: dispFont, fontSize: 32, fontWeight: 800, color: cardTextInk }}>
+                    {opt}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* 倒计时结束揭晓条 */}
+          <div style={{ minHeight: 54, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            {revealed ? (
+              <div
+                style={{
+                  padding: "10px 28px",
+                  borderRadius: 999,
+                  background: "linear-gradient(90deg, #16A34A, #22C55E)",
+                  color: "#FFFFFF",
+                  fontFamily: bodyFont,
+                  fontSize: 26,
+                  fontWeight: 900,
+                  transform: `scale(${Math.max(0.5, countPop)})`,
+                  boxShadow: "0 10px 24px rgba(22,163,74,0.35)",
+                }}
+              >
+                🎉 正确答案是 {optionLabels[ansIdx]}！{card.answerExplain ? ` ${card.answerExplain}` : ""}
+              </div>
+            ) : (
+              <div style={{ fontFamily: bodyFont, fontSize: 24, fontWeight: 700, color: cardTextMuted }}>
+                ⏳ 倒计时 {countNum} 秒，快大声说出你的答案吧！
+              </div>
+            )}
+          </div>
+        </div>
+      </AbsoluteFill>
+    );
+  }
+
+  // 15. 章节黑幕/风格落幕片名卡
   return (
     <div
       style={{
@@ -1553,10 +1718,22 @@ export const StoryStageScene: React.FC<{
   beats: ComputedBeatRange[];
   durationInFrames: number;
   vibeStyle?: VibeStyleId;
+  subject?: K12Subject;
+  showCompanion?: boolean;
   sceneIndex?: number;
   topic?: string;
   showCaptions?: boolean;
-}> = ({ props, beats, durationInFrames, vibeStyle = "gufeng", sceneIndex = 0, topic = "", showCaptions = true }) => {
+}> = ({
+  props,
+  beats,
+  durationInFrames,
+  vibeStyle = "gufeng",
+  subject,
+  showCompanion = true,
+  sceneIndex = 0,
+  topic = "",
+  showCaptions = true,
+}) => {
   const rawFrame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const spec = resolveVibeStyle(vibeStyle);
@@ -1574,22 +1751,35 @@ export const StoryStageScene: React.FC<{
 
   let activeCard: StoryBeatVisual | null = null;
   let cardStartFrame = 0;
+  let cardDurFrames = beatDur;
   for (let i = curIdx; i >= 0; i--) {
     const c = beats[i]?.beat.action?.storyCard;
     if (c) {
       activeCard = c;
       cardStartFrame = beats[i].localStart;
+      cardDurFrames = Math.max(1, beats[i].localEnd - beats[i].localStart);
       break;
     }
   }
   const cardLocalFrame = Math.max(0, rawFrame - cardStartFrame);
 
+  const isStorybookHero = Boolean(props.storybookArt && props.imageUrl);
+  const kenBurnsScale = interpolate(rawFrame, [0, Math.max(60, durationInFrames)], [1.0, 1.09], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const kenBurnsPanX = interpolate(rawFrame, [0, Math.max(60, durationInFrames)], [-14, 14], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+
   const autoBlur =
-    Boolean(cur?.beat.action?.blurBg) ||
-    activeCard?.kind === "dilemma" ||
-    activeCard?.kind === "hockey-curve" ||
-    activeCard?.kind === "morph-word" ||
-    activeCard?.kind === "tech-card";
+    !isStorybookHero &&
+    (Boolean(cur?.beat.action?.blurBg) ||
+      activeCard?.kind === "dilemma" ||
+      activeCard?.kind === "hockey-curve" ||
+      activeCard?.kind === "morph-word" ||
+      activeCard?.kind === "tech-card");
 
   const fadeIn = interpolate(rawFrame, [0, 12], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const fadeOut = interpolate(rawFrame, [durationInFrames - 10, durationInFrames], [1, 0], {
@@ -1602,9 +1792,79 @@ export const StoryStageScene: React.FC<{
   const useGufengSilhouette = vibeStyle === "gufeng" || vibeStyle === "obsidian-gold";
   const isRpgBox = vibeStyle === "rpg";
 
+  // 根据科目和当前拍卡片自动联动陪伴小主角的情绪与台词气泡
+  const resolvedSubject: K12Subject =
+    subject || spec.subject || "chinese";
+  let companionMood: CompanionMood = "happy";
+  let companionHint = "";
+  if (activeCard?.kind === "quiz-countdown") {
+    const revFrame = Math.max(45, Math.round(cardDurFrames * 0.62));
+    if (cardLocalFrame >= revFrame) {
+      companionMood = "excited";
+      companionHint = "答对啦！";
+    } else {
+      companionMood = "thinking";
+      companionHint = "猜猜看？";
+    }
+  } else if (activeCard?.kind === "dilemma") {
+    companionMood = "thinking";
+    companionHint = "选哪一个？";
+  } else if (activeCard?.kind === "poem-recite" || activeCard?.kind === "phonics-blend") {
+    companionMood = "reading";
+    companionHint = activeCard.kind === "phonics-blend" ? "大声跟读！" : "一起朗诵！";
+  } else if (activeCard?.kind === "visual-counter") {
+    companionMood = "curious";
+    companionHint = "仔细数一数！";
+  } else if (activeCard?.kind === "counter-stamp" || activeCard?.kind === "math-lab") {
+    companionMood = "excited";
+    companionHint = "太厉害了！";
+  }
+
   return (
     <AbsoluteFill style={{ backgroundColor: spec.bg, opacity: Math.min(fadeIn, fadeOut) }}>
-      {useGufengSilhouette ? (
+      {isStorybookHero ? (
+        <AbsoluteFill style={{ overflow: "hidden" }}>
+          <Img
+            src={props.imageUrl!}
+            style={{
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              transform: `scale(${kenBurnsScale}) translateX(${kenBurnsPanX}px)`,
+              filter: "saturate(1.06) contrast(1.03)",
+            }}
+          />
+          {/* 精品绘本模式：保留中央完整插画清晰度，仅在上下缘轻压阅读暗角 */}
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              background:
+                "linear-gradient(180deg, rgba(10,12,20,0.42) 0%, rgba(10,12,20,0.08) 28%, rgba(10,12,20,0.12) 68%, rgba(10,12,20,0.72) 100%)",
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              right: 52,
+              top: 40,
+              padding: "6px 14px",
+              borderRadius: 999,
+              background: "rgba(15,23,42,0.62)",
+              border: "1px solid rgba(251,191,36,0.5)",
+              color: "#FDE68A",
+              fontFamily: spec.bodyFont,
+              fontSize: 18,
+              fontWeight: 800,
+              letterSpacing: 1,
+            }}
+          >
+            🎨 精品绘本插画
+          </div>
+        </AbsoluteFill>
+      ) : useGufengSilhouette ? (
         <SilhouetteWorld
           world={props.world || "gate-crowd"}
           frame={frame}
@@ -1644,17 +1904,68 @@ export const StoryStageScene: React.FC<{
             fontFamily: MONO,
             fontSize: 21,
             fontWeight: 800,
-            color: spec.accent2,
+            color: isStorybookHero ? "#FEF08A" : spec.accent2,
+            textShadow: isStorybookHero ? "0 2px 10px rgba(0,0,0,0.85)" : "none",
             letterSpacing: 3,
-            opacity: 0.92,
+            opacity: 0.94,
           }}
         >
           {props.chapterTag}
         </div>
       )}
 
-      {/* 当前拍高密度视觉叙事组件（随 15 套分科画风自动换肤） */}
-      {activeCard && <StoryBeatOverlay card={activeCard} beatFrame={cardLocalFrame} fps={fps} spec={spec} globalFrame={frame} />}
+      {/* 当前拍高密度视觉叙事组件（精品绘本模式下，非交互类 story-picture 轻量化为底部浮标，让全屏插画真正当主角！） */}
+      {activeCard &&
+        (isStorybookHero && activeCard.kind === "story-picture" ? (
+          <div
+            style={{
+              position: "absolute",
+              left: 72,
+              bottom: 165,
+              maxWidth: 920,
+              padding: "18px 28px",
+              borderRadius: 18,
+              background: "rgba(12, 16, 28, 0.72)",
+              border: "1.5px solid rgba(251, 191, 36, 0.45)",
+              backdropFilter: "blur(8px)",
+              opacity: prog(cardLocalFrame, 0, 14),
+            }}
+          >
+            {activeCard.kicker && (
+              <div style={{ fontFamily: MONO, fontSize: 18, fontWeight: 800, color: "#FDE68A", letterSpacing: 2 }}>
+                {activeCard.kicker}
+              </div>
+            )}
+            <div style={{ fontFamily: spec.displayFont, fontSize: 44, fontWeight: 900, color: "#FFFFFF", marginTop: 4 }}>
+              {activeCard.headline}
+            </div>
+            {activeCard.caption && (
+              <div style={{ fontFamily: spec.bodyFont, fontSize: 24, fontWeight: 600, color: "rgba(241,245,249,0.92)", marginTop: 6 }}>
+                {activeCard.caption}
+              </div>
+            )}
+          </div>
+        ) : (
+          <StoryBeatOverlay
+            card={activeCard}
+            beatFrame={cardLocalFrame}
+            beatDur={cardDurFrames}
+            fps={fps}
+            spec={spec}
+            globalFrame={frame}
+          />
+        ))}
+
+      {/* 右下角分科陪伴式矢量小主角（语文墨墨 / 数学算算 / 英语Bubu） */}
+      {showCompanion && activeCard?.kind !== "bumper" && (
+        <CompanionHost
+          subject={resolvedSubject}
+          mood={companionMood}
+          frame={frame}
+          styleId={vibeStyle}
+          speechHint={companionHint}
+        />
+      )}
 
       {/* 底部词级卡拉 OK 同步字幕 + 文献/知识点出处脚标（RPG 风格呈现深蓝白边冒险对话框） */}
       {showCaptions && captionText && (

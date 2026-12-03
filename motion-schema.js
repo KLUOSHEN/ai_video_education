@@ -26,6 +26,7 @@ const STORY_CARD_KINDS = [
   "poem-recite",
   "phonics-blend",
   "story-picture",
+  "quiz-countdown",
 ];
 const ANIME_BACKDROPS = ["classroom", "cyber-lab", "star-observatory", "meadow-sky"];
 const ANIME_EMOTIONS = ["happy", "confused", "shocked", "thinking", "eureka", "proud"];
@@ -1237,6 +1238,23 @@ function normalizeStoryCard(raw) {
       ...(badges && badges.length ? { badges } : {}),
     };
   }
+  if (kind === "quiz-countdown") {
+    const options = (Array.isArray(raw.options) ? raw.options : [])
+      .slice(0, 3)
+      .map((o) => cleanStr(o, 22))
+      .filter(Boolean);
+    const safeOpts = options.length >= 2 ? options : ["选第一个", "选第二个"];
+    return {
+      kind,
+      ...(raw.kicker ? { kicker: cleanStr(raw.kicker, 22) } : {}),
+      question: cleanStr(raw.question, 38) || "小朋友猜一猜，答案是哪一个？",
+      options: safeOpts,
+      answerIndex: Math.round(clamp(raw.answerIndex, 0, safeOpts.length - 1, 0)),
+      ...(raw.answerExplain ? { answerExplain: cleanStr(raw.answerExplain, 42) } : {}),
+      ...(raw.sprite ? { sprite: cleanStr(raw.sprite, 24).toLowerCase() } : {}),
+      countdownSec: 3,
+    };
+  }
   return {
     kind: "bumper",
     ...(raw.series ? { series: cleanStr(raw.series, 24) } : {}),
@@ -1256,6 +1274,7 @@ function normalizeStoryStageProps(raw) {
     ...(p.chapterTag ? { chapterTag: cleanStr(p.chapterTag, 24) } : {}),
     ...(imageUrl ? { imageUrl } : {}),
     ...(p.imagePrompt ? { imagePrompt: cleanStr(p.imagePrompt, 240) } : {}),
+    ...(p.storybookArt ? { storybookArt: true } : {}),
     ...(p.assetQuery ? { assetQuery: cleanStr(p.assetQuery, 80) } : {}),
     ...(p.propLabel ? { propLabel: cleanStr(p.propLabel, 18) } : {}),
   };
@@ -1529,7 +1548,7 @@ function normalizeBeatAction(template, rawAction, props, beatIdx, totalBeats) {
         ? "boom"
         : out.storyCard?.kind === "scroll-quote" || out.storyCard?.kind === "poem-recite"
           ? "paper"
-          : out.storyCard?.kind === "dilemma" || out.storyCard?.kind === "visual-counter"
+          : out.storyCard?.kind === "dilemma" || out.storyCard?.kind === "visual-counter" || out.storyCard?.kind === "quiz-countdown"
             ? "pop"
             : out.storyCard?.kind === "phonics-blend"
               ? "chime"
@@ -1782,7 +1801,8 @@ const CHINESE_SCENE_SYSTEM = `你是少儿语文东方绘本分镜师。每一�
 3. "scroll-quote"（竖排宣纸典籍原话）：{"kind":"scroll-quote","leftTitle":"临危不乱","leftAccent":"三天造十万箭","sourceTitle":"《三国演义》","verticalLines":["雾重江深","擂鼓呐喊","满载而归"]}
 4. "step-arc"（故事推进三步弧线）：{"kind":"step-arc","headline":"借箭三步曲","steps":[{"title":"备船扎草","detail":"二十只船蒙青布"},{"title":"乘雾擂鼓","detail":"假装攻营诱敌射箭"},{"title":"顺风返航","detail":"十万羽箭稳稳到手"}],"revealCount":3,"arcFrom":"借","arcTo":"赢","highlightTag":"以智取胜"}
 5. "morph-word"（核心汉字/哲理蜕变）：{"kind":"morph-word","fromWord":"疑","toWord":"信","kicker":"以小见大","sub":"真正的智慧在于顺势借力","tone":"gold"}
-6. "bumper"（诗意落幕卡）：{"kind":"bumper","series":"语文启蒙绘本","title":"草船借箭","subtitle":"有勇有谋，借力破局"}
+6. "quiz-countdown"（小朋友猜一猜 3-2-1 倒计时互动拍，建议第2或第3幕安排 1 拍！）：{"kind":"quiz-countdown","kicker":"🤔 小朋友猜一猜","question":"诸葛亮为什么选在大雾天去借箭？","options":["曹操不敢出兵只放箭","船跑得比较快"],"answerIndex":0,"answerExplain":"大雾里敌人看不清，只会射箭！","countdownSec":3}
+7. "bumper"（诗意落幕卡）：{"kind":"bumper","series":"语文启蒙绘本","title":"草船借箭","subtitle":"有勇有谋，借力破局"}
 
 严格输出单幕 JSON（每幕 3-4 拍，适合深情朗读，每句 12-28 字）：
 {"id":"sN","template":"story-stage","kicker":"...","title":"...","transition":"fade","props":{"world":"...","chapterTag":"...","assetQuery":"可选场景插画检索词"},"beats":[{"id":"sN-b1","narration":"温柔生动、朗朗上口的语文讲解(12-28字)","action":{"blurBg":false,"citation":"《诗集》/《史记》等真实出处(可选)","sfx":"paper|chime|shimmer|pop|whoosh","storyCard":{...}}}]}`;
@@ -1815,7 +1835,8 @@ const MATH_SCENE_SYSTEM = `你是少儿数学游乐场分镜师。拒绝枯燥�
 3. "story-picture"（卡通主角互动场景）：{"kind":"story-picture","kicker":"农场探案","headline":"鸡兔同笼大作战","caption":"一只只瞎猜要数到天黑啦","sprite":"chicken","secondarySprite":"rabbit","sceneAction":"hop","badges":["趣味应用题","抬脚魔法"]}
 4. "dilemma"（第5幕互动抢答）：{"kind":"dilemma","kicker":"小勇者抢答","question":"4只兔子抬起2条前脚，空中共有几条腿？","leftBtn":{"label":"8 条腿","sub":"4 × 2 = 8"},"rightBtn":{"label":"4 条腿","sub":"好像不对哦"},"highlight":"left"}
 5. "counter-stamp"（大数字结果+通关印章）：{"kind":"counter-stamp","kicker":"破案成功","number":"4 只兔","sub":"剩下的 6 只当然就是小鸡啦","stamp":"满分通关","stampTone":"gold"}
-6. "bumper"（通关奖杯卡）：{"kind":"bumper","series":"数学游乐场","title":"鸡兔同笼通关","subtitle":"先假设抬腿，再除以腿数差"}
+6. "quiz-countdown"（小朋友猜一猜 3-2-1 倒计时互动拍，建议第2或第3幕安排 1 拍！）：{"kind":"quiz-countdown","kicker":"🤔 数学猜一猜","question":"小兔抬起2只前脚，地上还剩几条腿？","options":["2 条后腿","4 条腿"],"answerIndex":0,"answerExplain":"4 - 2 = 2 条后腿稳稳站地上！","countdownSec":3}
+7. "bumper"（通关奖杯卡）：{"kind":"bumper","series":"数学游乐场","title":"鸡兔同笼通关","subtitle":"先假设抬腿，再除以腿数差"}
 
 严格输出单幕 JSON（每幕 3-4 拍，语气幽默欢快，每句 12-26 字）：
 {"id":"sN","template":"story-stage","kicker":"...","title":"...","transition":"fade","props":{"world":"cosmos-grid","chapterTag":"..."},"beats":[{"id":"sN-b1","narration":"像少儿节目主持人一样幽默欢快(12-26字)","action":{"blurBg":false,"citation":"数学口诀/思考提示(可选)","sfx":"pop|boing|coin|chime|boom|tick","storyCard":{...}}}]}`;
@@ -1848,7 +1869,8 @@ const ENGLISH_SCENE_SYSTEM = `你是少儿英语绘本分镜师。每一拍（2-
    {"kind":"dilemma","kicker":"QUIZ TIME","question":"想说『一只可爱的猫』，选哪一个？","leftBtn":{"label":"a cute cat","sub":"一只可爱的猫"},"rightBtn":{"label":"a cute dog","sub":"这是一只小狗哦"},"highlight":"left"}
 4. "visual-counter"（数一数说英文）：
    {"kind":"visual-counter","headline":"Three Red Apples!","sub":"1, 2, 3! 三个红苹果","groups":[{"sprite":"apple","label":"Apples","count":3,"badge":"× 3"}],"actionEffect":"group","equation":"one, two, three → 3 apples"}
-5. "bumper"（英文鼓励卡）：{"kind":"bumper","series":"ENGLISH FUN","title":"Great Job!","subtitle":"今天学会了拼读与开口说"}
+5. "quiz-countdown"（小朋友猜一猜 3-2-1 倒计时互动拍，建议第2或第3幕安排 1 拍！）：{"kind":"quiz-countdown","kicker":"🤔 GUESS & SPEAK","question":"Which one is 红苹果？","options":["Apple","Banana"],"answerIndex":0,"answerExplain":"A-pp-le, Apple 就是红苹果！","countdownSec":3}
+6. "bumper"（英文鼓励卡）：{"kind":"bumper","series":"ENGLISH FUN","title":"Great Job!","subtitle":"今天学会了拼读与开口说"}
 
 严格输出单幕 JSON（每幕 3-4 拍，至少安排 1 拍纯英文跟读且设 speakLang: "en"）：
 {"id":"sN","template":"story-stage","kicker":"...","title":"...","transition":"fade","props":{"world":"city-skyline","chapterTag":"..."},"beats":[{"id":"sN-b1","narration":"短句讲解或纯英文跟读句(6-24词/字)","action":{"speakLang":"zh|en","blurBg":false,"citation":"自然拼读口诀/单词卡(可选)","sfx":"pop|chime|shimmer|boing|ding","storyCard":{...}}}]}`;
