@@ -10,9 +10,10 @@ function asset(file: string) {
 }
 
 const NAV_LINKS = [
-  { label: "职业加点图", href: "/skill/index.html" },
-  { label: "技能树", href: "/skilltree-app/skilltree.html" },
+  { label: "少儿动画工坊", href: "/motion-stage" },
+  { label: "启蒙探索广场", href: "/search.html" },
   { label: "错题本", href: "/mistake.html" },
+  { label: "知识问答", href: "/knowledge.html" },
 ] as const;
 
 const LINK_CLASS = `inline-flex min-h-11 cursor-pointer items-center font-tight text-[17px] leading-[25.5px] ${TRACK_TIGHT} whitespace-nowrap text-white transition-[opacity,transform] duration-200 ease-out [-webkit-tap-highlight-color:transparent] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-70`;
@@ -37,7 +38,7 @@ export const Navbar = () => (
   >
     <div className="flex items-center gap-[52px] desktop-sm:mt-[12.5px]">
       <a
-        href="/search.html"
+        href="/motion-stage"
         aria-label="栈知映"
         className="flex cursor-pointer items-center gap-[6.154px] transition-[opacity,transform] duration-200 ease-out [-webkit-tap-highlight-color:transparent] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ipad:gap-[8px] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-70"
       >

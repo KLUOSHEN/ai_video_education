@@ -109,7 +109,7 @@ export const SectionHero = () => (
               <span
                 className={`font-orbit text-[14px] leading-[normal] ${TRACK_UI} whitespace-nowrap text-white ipad:text-[18px]`}
               >
-                AI LEARNING STUDIO
+                K12 AI ANIMATION STUDIO
               </span>
             </div>
 
@@ -134,19 +134,19 @@ export const SectionHero = () => (
             <p
               className={`max-w-[274px] text-center font-tight text-[16px] leading-[27px] ${TRACK_UI} text-white opacity-70 ipad:max-w-[453px] ipad:text-[18px] desktop-sm:text-left`}
             >
-              以 AI 光影，筑程序学习之路
+              以 AI 光影，点亮少儿启蒙动画课堂
             </p>
 
             <p
               className={`max-w-[274px] text-center font-tight text-[14px] leading-[25px] ${TRACK_UI} text-white opacity-55 ipad:max-w-[453px] ipad:text-[16px] ipad:leading-[28px] desktop-sm:text-left`}
             >
-              从知识搜索出发，生成可观看的 AI 视频课堂；再以测评、学习诊断与职业技能树，让每一次探索沉淀为清晰的成长路径。
+              面向幼儿园与小学生（3–12岁），覆盖语文东方绘本、数学游戏闯关与英语自然拼读 15 套风格；内置 1,100+ 矢量卡通图库与免费人声卡拉 OK 字幕，30 秒生成并一键导出真 MP4。
             </p>
 
             <p
               className={`font-orbit text-[13px] leading-[normal] ${TRACK_UI} whitespace-nowrap text-white opacity-80 ipad:text-[16px]`}
             >
-              搜索 · 生成 · 测评 · 技能树
+              语文绘本 · 数学闯关 · 英语拼读 · 一键导出 MP4
             </p>
           </div>
 
@@ -155,8 +155,11 @@ export const SectionHero = () => (
             of phone content, which stops clearing below about 360px wide.
           */}
           <div className="flex flex-wrap items-start justify-center gap-[20px] desktop-sm:justify-start">
-            <Button onClick={() => (window.location.href = "/search.html")}>
-              立即试用
+            <Button onClick={() => (window.location.href = "/motion-stage")}>
+              进入少儿动画工坊
+            </Button>
+            <Button variant="ghost" onClick={() => (window.location.href = "/search.html")}>
+              探索启蒙广场
             </Button>
           </div>
         </div>

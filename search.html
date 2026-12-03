@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>栈知映 · 以AI光影，筑程序学习之路</title>
+    <title>栈知映 · 少儿语数英 AI 动画课堂</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" />
@@ -1841,13 +1841,9 @@
 
             <div class="sidebar-new-search" onclick="startNewSearch()">新建搜索</div>
 
-            <a href="skill/index.html" class="sidebar-feature-entry">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="m8.1 7.5 2.4 7.1M15.9 7.5l-2.4 7.1"/></svg>
-                <span>职业加点图</span>
-            </a>
-            <a href="skilltree-app/skilltree.html" class="sidebar-feature-entry">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M12 7H6v5M12 7h6v5M6 12v5M18 12v5"/><rect x="3.5" y="17" width="5" height="3.5" rx="1"/><rect x="15.5" y="17" width="5" height="3.5" rx="1"/><rect x="9.5" y="3" width="5" height="3.5" rx="1"/></svg>
-                <span>技能树</span>
+            <a href="/motion-stage" class="sidebar-feature-entry" style="background:linear-gradient(135deg,rgba(79,107,240,.14),rgba(124,92,240,.14));color:#4F46E5;font-weight:700;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><polygon points="10,9 15.5,12 10,15" fill="currentColor" stroke="none"/></svg>
+                <span>少儿动画工坊</span>
             </a>
             <a href="mistake.html" class="sidebar-feature-entry">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5h9l3 3V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z"/><path d="M14.5 3.5V7H18M8.5 11h7M8.5 15h5"/></svg>
@@ -1856,6 +1852,10 @@
             <a href="knowledge.html" class="sidebar-feature-entry">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v14H5.5A1.5 1.5 0 0 0 4 19.5v-14Z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v14h5.5a1.5 1.5 0 0 1 1.5 1.5v-14Z"/></svg>
                 <span>知识问答</span>
+            </a>
+            <a href="skilltree-app/skilltree.html" class="sidebar-feature-entry">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M12 7H6v5M12 7h6v5M6 12v5M18 12v5"/><rect x="3.5" y="17" width="5" height="3.5" rx="1"/><rect x="15.5" y="17" width="5" height="3.5" rx="1"/><rect x="9.5" y="3" width="5" height="3.5" rx="1"/></svg>
+                <span>成长技能树</span>
             </a>
             <div class="sidebar-history-wrap">
                 <div class="sidebar-history-title">搜索历史</div>
@@ -1924,25 +1924,25 @@
                     <div class="brand-icon"><i class="fas fa-wand-magic-sparkles"></i></div>
                     <div class="brand-text">
                         <span class="brand-name scramble-title" id="brandTitle" aria-label="栈知映">栈知映</span>
-                        <span class="brand-slogan">以AI光影，筑程序学习之路</span>
+                        <span class="brand-slogan">以AI光影，点亮少儿语数英动画课堂</span>
                     </div>
                 </div>
 
                 <!-- 聊天式搜索卡片 -->
                 <div class="search-wrapper chat-card" id="searchWrapper">
-                    <!-- 顶部双入口：左侧自我介绍 / 右侧课堂角色配置 -->
+                    <!-- 顶部双入口：左侧自我介绍 / 右侧直达少儿动画工坊 -->
                     <div class="chat-header">
-                        <div class="chat-header-chip chat-header-chip--left" onclick="openSelfIntro()" title="介绍一下自己">
-                            <div class="chat-avatar chat-avatar--student"><i class="fas fa-user-graduate"></i></div>
-                            <span>嗨，同学</span>
+                        <div class="chat-header-chip chat-header-chip--left" onclick="openSelfIntro()" title="设置小朋友年龄与学段">
+                            <div class="chat-avatar chat-avatar--student"><i class="fas fa-child-reaching"></i></div>
+                            <span>嗨，小朋友</span>
                             <i class="fas fa-chevron-down chat-chip-caret"></i>
                         </div>
-                        <div class="chat-header-chip chat-header-chip--right" onclick="openClassConfig()" title="选择课堂配置">
-                            <span>准备好一起学习了吗？</span>
+                        <div class="chat-header-chip chat-header-chip--right" onclick="location.href='/motion-stage'" title="直接打开 15 套风格少儿动画工坊">
+                            <span>进入 15 套风格动画工坊</span>
                             <div class="chip-trailing">
-                                <div class="chat-avatar chat-avatar--teacher"><i class="fas fa-robot"></i></div>
+                                <div class="chat-avatar chat-avatar--teacher"><i class="fas fa-wand-magic-sparkles"></i></div>
                                 <i class="fas fa-volume-high chip-voice-icon"></i>
-                                <i class="fas fa-chevron-up chat-chip-caret"></i>
+                                <i class="fas fa-arrow-right chat-chip-caret"></i>
                             </div>
                         </div>
                     </div>
@@ -1952,7 +1952,7 @@
                         <div class="chat-bubble chat-bubble--ai">
                             <div class="chat-bubble-avatar"><i class="fas fa-robot"></i></div>
                             <div class="chat-bubble-body">
-                                你好，我是栈知映老师，输入你想学的知识点，点击「进入课堂」即可生成专属教学视频。
+                                你好，我是栈知映老师！输入想学的语文古诗、数学趣题或英语单词，点击「生成动画」即可进入动画工坊观看并导出真 MP4。
                             </div>
                         </div>
                     </div>
@@ -1962,28 +1962,28 @@
 
                     <!-- 底部工具栏 -->
                     <div class="chat-toolbar">
-                        <input type="file" id="fileInput" accept=".pdf,.doc,.docx,.txt,.md,.c,.cpp,.py,.java" hidden onchange="handleFileUpload(event)">
-                        <button class="chat-icon-btn" onclick="document.getElementById('fileInput').click()" title="上传文件">
+                        <input type="file" id="fileInput" accept=".pdf,.doc,.docx,.txt,.md" hidden onchange="handleFileUpload(event)">
+                        <button class="chat-icon-btn" onclick="document.getElementById('fileInput').click()" title="上传课本/讲义">
                             <i class="fas fa-paperclip"></i>
                         </button>
                         <input type="file" id="imageInput" accept="image/*" capture="environment" hidden onchange="handleImageUpload(event)">
-                        <button class="chat-icon-btn" onclick="document.getElementById('imageInput').click()" title="上传图片">
+                        <button class="chat-icon-btn" onclick="document.getElementById('imageInput').click()" title="上传题目图片">
                             <i class="fas fa-image"></i>
                         </button>
                         <textarea
                             class="search-box chat-input"
                             id="searchInput"
-                            placeholder="输入你想学的任何内容，例如：数据结构算法…"
+                            placeholder="输入想学的少儿内容，例如：孔融让梨、鸡兔同笼、5只小恐龙分西瓜、Apple…"
                             rows="1"
                             onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();doVideoGenerate();}"
                             oninput="autoResize(this)"
                         ></textarea>
                         <div class="chat-actions">
-                            <button class="chat-deep-btn" onclick="openClassConfig()" title="深度交互">
-                                <i class="fas fa-crosshairs"></i> 深度交互
+                            <button class="chat-deep-btn" onclick="openClassConfig()" title="选择动画画风">
+                                <i class="fas fa-palette"></i> 选画风
                             </button>
-                            <button class="search-submit-btn chat-enter-btn" onclick="doVideoGenerate()" title="生成视频">
-                                <i class="fas fa-arrow-up"></i><span>进入课堂</span>
+                            <button class="search-submit-btn chat-enter-btn" onclick="doVideoGenerate()" title="进入少儿动画工坊生成视频">
+                                <i class="fas fa-arrow-up"></i><span>生成动画</span>
                             </button>
                         </div>
                     </div>
@@ -1992,19 +1992,19 @@
                 <!-- 搜索状态 -->
                 <div class="search-status" id="searchStatus"></div>
 
-                <!-- 快捷标签 -->
+                <!-- 快捷标签（少儿语数英四大启蒙入口） -->
                 <div class="quick-tags">
-                    <div class="quick-tag" onclick="openQuickDialog('快速排序算法详解与复杂度分析')">
-                        <i class="fas fa-sort-amount-down"></i> 排序算法
+                    <div class="quick-tag" onclick="openQuickDialog('孔融让梨的故事和道理')">
+                        <i class="fas fa-book-open"></i> 语文 · 古诗典故
                     </div>
-                    <div class="quick-tag" onclick="openQuickDialog('TCP 三次握手与四次挥手过程')">
-                        <i class="fas fa-network-wired"></i> 计算机网络
+                    <div class="quick-tag" onclick="openQuickDialog('鸡兔同笼：10个头28条腿怎么秒算')">
+                        <i class="fas fa-shapes"></i> 数学 · 趣味闯关
                     </div>
-                    <div class="quick-tag" onclick="openQuickDialog('进程与线程的区别及调度算法')">
-                        <i class="fas fa-microchip"></i> 操作系统
+                    <div class="quick-tag" onclick="openQuickDialog('Magic Fruits：用自然拼读学 Apple 和 Banana')">
+                        <i class="fas fa-language"></i> 英语 · 自然拼读
                     </div>
-                    <div class="quick-tag" onclick="openQuickDialog('二叉树的遍历：前序中序后序层序')">
-                        <i class="fas fa-code-branch"></i> 数据结构
+                    <div class="quick-tag" onclick="openQuickDialog('鹅鹅鹅《咏鹅》古诗动画与生字')">
+                        <i class="fas fa-feather-pointed"></i> 幼儿园 · 启蒙故事
                     </div>
                 </div>
 
@@ -2064,28 +2064,27 @@
         <div class="drawer-desc">AI 老师会根据你的背景与性格，个性化地讲解与互动。</div>
         <div class="drawer-body">
             <label>
-                <span class="drawer-label">你的昵称</span>
-                <input type="text" id="pfName" placeholder="如：小蓝" maxlength="12">
+                <span class="drawer-label">小朋友昵称</span>
+                <input type="text" id="pfName" placeholder="如：乐乐" maxlength="12">
             </label>
             <label>
-                <span class="drawer-label">年级 / 职业</span>
+                <span class="drawer-label">所在学段</span>
                 <select id="pfGrade">
                     <option value="">请选择…</option>
-                    <option>初中生</option>
-                    <option>高中生</option>
-                    <option>大学生</option>
-                    <option>研究生</option>
-                    <option>程序员</option>
-                    <option>其他职业</option>
+                    <option value="幼儿园小班 (3-4岁)">幼儿园小班 (3-4岁)</option>
+                    <option value="幼儿园中大班 (4-6岁)">幼儿园中大班 (4-6岁)</option>
+                    <option value="小学低年级 (1-3年级)">小学低年级 (1-3年级)</option>
+                    <option value="小学高年级 (4-6年级)">小学高年级 (4-6年级)</option>
+                    <option value="家长 / 老师">家长 / 老师</option>
                 </select>
             </label>
             <label>
                 <span class="drawer-label">已掌握的基础</span>
-                <input type="text" id="pfBase" placeholder="如：学过 C 语言基础">
+                <input type="text" id="pfBase" placeholder="如：认识 100 个常用汉字、会 20 以内加减">
             </label>
             <label>
-                <span class="drawer-label">学习目标</span>
-                <input type="text" id="pfGoal" placeholder="如：掌握数据结构与算法">
+                <span class="drawer-label">学习小目标</span>
+                <input type="text" id="pfGoal" placeholder="如：爱上古诗朗诵、趣学应用题和英语拼读">
             </label>
             <span class="drawer-label">你的性格标签（可多选）</span>
             <div class="pf-tags" id="pfTags">
@@ -2110,31 +2109,31 @@
         </div>
         <div class="drawer-desc">选择课堂的视觉风格，以及课堂里陪你学习的同学们。</div>
         <div class="drawer-body">
-            <span class="drawer-label">视觉风格</span>
+            <span class="drawer-label">动画画风（15 套少儿风格）</span>
             <div class="cf-option-list">
                 <label class="cf-option">
-                    <input type="radio" name="style" value="电子演播室" checked>
-                    <span class="cf-option-icon cf-swatch" style="background:linear-gradient(135deg,#4361ee, #e9edff);"></span> 电子演播室 · 白/蓝
+                    <input type="radio" name="style" value="auto" checked>
+                    <span class="cf-option-icon cf-swatch" style="background:linear-gradient(135deg,#38bdf8, #818cf8);"></span> ✨ AI 随学科自动搭配（推荐）
                 </label>
                 <label class="cf-option">
-                    <input type="radio" name="style" value="复古编辑">
-                    <span class="cf-option-icon cf-swatch" style="background:linear-gradient(135deg,#f5f3ee, #a45a3a);"></span> 复古编辑 · 奶油米
+                    <input type="radio" name="style" value="gufeng">
+                    <span class="cf-option-icon cf-swatch" style="background:linear-gradient(135deg,#3b291b, #f3ba4b);"></span> 📖 古风绘卷 · 语文东方美学
                 </label>
                 <label class="cf-option">
-                    <input type="radio" name="style" value="分栏粉彩">
-                    <span class="cf-option-icon cf-swatch" style="background:linear-gradient(135deg,#f5e6dc, #e4dff0);"></span> 分栏粉彩 · 桃/薰衣草
+                    <input type="radio" name="style" value="ink-paper">
+                    <span class="cf-option-icon cf-swatch" style="background:linear-gradient(135deg,#f3ecdc, #b23a2e);"></span> 🖌️ 水墨纸本 · 语文宣纸田字格
                 </label>
                 <label class="cf-option">
-                    <input type="radio" name="style" value="粉彩几何">
-                    <span class="cf-option-icon cf-swatch" style="background:linear-gradient(135deg,#c8d9e6, #7c6aad);"></span> 粉彩几何 · 浅粉彩
+                    <input type="radio" name="style" value="rpg">
+                    <span class="cf-option-icon cf-swatch" style="background:linear-gradient(135deg,#1d2b64, #ffd84a);"></span> 🔢 RPG 冒险 · 数学闯关对话
                 </label>
                 <label class="cf-option">
-                    <input type="radio" name="style" value="笔记本标签">
-                    <span class="cf-option-icon cf-swatch" style="background:linear-gradient(135deg,#98d4bb, #f4b8c5);"></span> 笔记本标签 · 米纸彩签
+                    <input type="radio" name="style" value="farm">
+                    <span class="cf-option-icon cf-swatch" style="background:linear-gradient(135deg,#7cc96b, #f5b942);"></span> 🌾 田园农场 · 数学实物计数
                 </label>
                 <label class="cf-option">
-                    <input type="radio" name="style" value="创意电压">
-                    <span class="cf-option-icon cf-swatch" style="background:linear-gradient(135deg,#0066ff, #d4ff00);"></span> 创意电压 · 电蓝/霓虹
+                    <input type="radio" name="style" value="clay">
+                    <span class="cf-option-icon cf-swatch" style="background:linear-gradient(135deg,#ffd6e7, #ff8fb1);"></span> 🔤 黏土卡哇伊 · 英语自然拼读
                 </label>
             </div>
             <label class="cf-check" style="margin-top:16px;">
@@ -2181,48 +2180,56 @@
 
         // ===== 快捷知识点 Dialog（原生 <dialog> + ::backdrop 幕布） =====
         const QUICK_KNOWLEDGE = {
-            '快速排序算法详解与复杂度分析': {
-                icon: 'fa-sort-amount-down',
-                name: '排序算法',
-                desc: '快速排序基于分治思想，通过选取基准值将序列划分为左右两部分并递归排序，是平均性能最优的通用排序算法之一。',
+            '孔融让梨的故事和道理': {
+                icon: 'fa-book-open',
+                name: '语文 · 孔融让梨',
+                subject: 'chinese',
+                grade: 'primary',
+                desc: '用东方水墨绘本带小朋友走进东汉小孔融的院子，边看动画边听温柔人声讲故事，还会放大田字格一起认识「梨」字！',
                 points: [
-                    '分治思想与基准值（pivot）选取策略',
-                    '挖坑法 / 双指针交换的划分过程',
-                    '平均 O(n log n) 与最坏 O(n²) 的复杂度',
-                    '优化：三数取中、随机基准、尾递归优化'
+                    '东汉真实典故《世说新语》趣味入画',
+                    '田字格生字拼音精讲与逐词卡拉 OK 字幕',
+                    '懂礼貌、爱家人的谦让美德启发',
+                    '支持一键导出高清 720p/1080p MP4 视频'
                 ]
             },
-            'TCP 三次握手与四次挥手过程': {
-                icon: 'fa-network-wired',
-                name: '计算机网络',
-                desc: 'TCP 通过三次握手建立可靠连接、四次挥手有序释放连接，是传输层可靠传输机制的核心体现。',
+            '鸡兔同笼：10个头28条腿怎么秒算': {
+                icon: 'fa-shapes',
+                name: '数学 · 鸡兔同笼',
+                subject: 'math',
+                grade: 'primary',
+                desc: '告别死记硬背！看可爱的小鸡和小兔跳进草地，吹响哨子「全体抬起两条腿」，三步动画让孩子笑着秒懂假设法！',
                 points: [
-                    '三次握手：SYN → SYN+ACK → ACK',
-                    '序列号与确认号的协同确认机制',
-                    '四次挥手：FIN 与 TIME_WAIT 状态机',
-                    '为什么握手要 3 次、挥手要 4 次'
+                    '卡通小鸡小兔实物排队与抬脚魔法演示',
+                    '动态分步算式拆解：10×2、28-20、8÷2',
+                    '趣味勇者抢答小挑战巩固举一反三',
+                    '游戏闯关 RPG/像素/农场 5 套画风随时切换'
                 ]
             },
-            '进程与线程的区别及调度算法': {
-                icon: 'fa-microchip',
-                name: '操作系统',
-                desc: '进程是资源分配的最小单位，线程是 CPU 调度的最小单位；调度算法决定进程如何高效占用 CPU。',
+            'Magic Fruits：用自然拼读学 Apple 和 Banana': {
+                icon: 'fa-language',
+                name: '英语 · 自然拼读',
+                subject: 'english',
+                grade: 'kindergarten',
+                desc: '用色彩缤纷的黏土水果插画和碰撞拼读积木学单词，遇到英文词句自动切换地道免费英语童声慢速领读！',
                 points: [
-                    '进程与线程的四大核心区别',
-                    'PCB / TCB 中的关键字段',
-                    '先来先服务、短作业优先、时间片轮转',
-                    '多级反馈队列与实时调度策略'
+                    '音素积木弹跳拼合：A + pp + le → Apple',
+                    '微软免费英语童声自动领读，鼓励大声开口',
+                    '听音辨词互动小闯关检验学习成果',
+                    '内置 1,100+ 统一画风卡通矢量图库'
                 ]
             },
-            '二叉树的遍历：前序中序后序层序': {
-                icon: 'fa-code-branch',
-                name: '数据结构',
-                desc: '二叉树遍历是树结构的基础操作：前中后序对应深度优先 DFS，层序对应广度优先 BFS。',
+            '鹅鹅鹅《咏鹅》古诗动画与生字': {
+                icon: 'fa-feather-pointed',
+                name: '幼儿园 · 《咏鹅》启蒙',
+                subject: 'chinese',
+                grade: 'kindergarten',
+                desc: '专为 3-6 岁小朋友打造的慢速温柔古诗动画，看大白鹅曲项向天歌、红掌拨清波，轻松学会背诵第一首古诗！',
                 points: [
-                    '递归与迭代两种实现方式',
-                    '前序：根→左→右；中序：左→根→右',
-                    '后序：左→右→根；层序：按层 BFS',
-                    '由两种遍历序列还原二叉树'
+                    '幼儿园专属放慢语速与温柔童趣配音',
+                    '大白鹅水波动画 + 逐句点亮卡拉 OK 字幕',
+                    '田字格大图认读「鹅」字与拼音注音',
+                    '东方美学 5 套画风一键切换预览'
                 ]
             }
         };
@@ -2249,15 +2256,55 @@
                 dlg.close();
             }, { once: true });
         }
+        function inferK12Meta(query, overrideSubject, overrideGrade) {
+            const q = String(query || '').trim();
+            let subject = overrideSubject || '';
+            if (!subject) {
+                if (/[A-Za-z]{3,}|英语|自然拼读|单词|句型|phonics|apple|banana|cat|dog|rainbow|there be/i.test(q)) {
+                    subject = 'english';
+                } else if (/数学|鸡兔|加减|乘除|乘法|除法|分数|小数|凑十|植树|几何|图形|应用题|算式|恐龙.*分|西瓜.*分|\d+\s*[个只条元]/.test(q)) {
+                    subject = 'math';
+                } else {
+                    subject = 'chinese';
+                }
+            }
+            let grade = overrideGrade || '';
+            if (!grade) {
+                const p = loadProfile();
+                if (/幼儿园|小班|中大班|3-6|咏鹅|小蝌蚪|凑十|颜色歌|水果/.test((p && p.grade ? p.grade : '') + ' ' + q)) {
+                    grade = 'kindergarten';
+                } else {
+                    grade = 'primary';
+                }
+            }
+            const cfg = loadClassConfig();
+            const style = cfg && cfg.style && cfg.style !== 'auto' ? cfg.style : 'auto';
+            return { subject, grade, style };
+        }
+
+        function openMotionStageWithQuery(query, opts) {
+            const q = String(query || '').trim();
+            if (!q) return;
+            const meta = inferK12Meta(q, opts && opts.subject, opts && opts.grade);
+            saveHistory(q);
+            const params = new URLSearchParams({
+                q: q,
+                subject: meta.subject,
+                grade: meta.grade,
+                autogen: '1',
+            });
+            if (meta.style && meta.style !== 'auto') params.set('style', meta.style);
+            location.href = '/motion-stage?' + params.toString();
+        }
+
         function quickDialogGo() {
             const dlg = document.getElementById('quickDialog');
             const key = dlg.dataset.query || '';
+            const info = QUICK_KNOWLEDGE[key] || {};
             closeQuickDialog();
-            // 待幕布淡出后填入搜索框并立即生成视频
             setTimeout(() => {
-                setSearch(key);
-                doVideoGenerate();
-            }, 240);
+                openMotionStageWithQuery(key, { subject: info.subject, grade: info.grade });
+            }, 220);
         }
         // ESC 关闭也走可逆淡出
         document.getElementById('quickDialog').addEventListener('cancel', (e) => {
@@ -2432,10 +2479,12 @@
                 status.textContent = '正在查找已生成的课程…';
                 const taskId = await resolveVideoTask(normalized);
                 saveHistory(normalized, taskId ? { taskId } : undefined);
-                status.textContent = taskId ? '已找到上次课程，正在继续学习…' : '已接收，正在进入课程生成页…';
-                location.href = taskId
-                    ? 'watch.html?task_id=' + encodeURIComponent(taskId) + '&q=' + encodeURIComponent(normalized)
-                    : 'watch.html?q=' + encodeURIComponent(normalized);
+                status.textContent = taskId ? '已找到上次动画，正在进入动画工坊…' : '正在进入少儿动画工坊…';
+                if (taskId) {
+                    location.href = '/motion-stage?task_id=' + encodeURIComponent(taskId);
+                } else {
+                    openMotionStageWithQuery(normalized);
+                }
             } catch (error) {
                 status.textContent = '提交失败：' + error.message + '。请确认后端服务已启动。';
             }
@@ -2556,15 +2605,14 @@
         async function doVideoGenerate() {
             const q = document.getElementById('searchInput').value.trim();
             if (!q) {
-                document.getElementById('searchStatus').textContent = '请先输入要生成视频的知识点内容';
+                document.getElementById('searchStatus').textContent = '请先输入想学的语文、数学或英语内容哦';
                 return;
             }
-
             const status = document.getElementById('searchStatus');
+            status.textContent = '正在进入少儿动画工坊并启动生成…';
+            openMotionStageWithQuery(q);
+            return;
             const btn = document.querySelector('.search-submit-btn');
-            btn.disabled = true;
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
-            status.textContent = 'AI 正在生成课程大纲…';
 
             // 把用户输入加入聊天流
             addUserBubble(q);
@@ -2833,8 +2881,8 @@
                 taskId = await resolveVideoTask(item.query);
             }
             if (taskId) {
-                statusEl.textContent = '正在打开已生成的视频…';
-                location.href = 'watch.html?task_id=' + encodeURIComponent(taskId) + '&q=' + encodeURIComponent(item.query);
+                statusEl.textContent = '正在打开已生成的少儿动画…';
+                location.href = '/motion-stage?task_id=' + encodeURIComponent(taskId);
                 return;
             }
             // 找不到已生成视频 → 回填输入框，由用户决定是否重新搜索
@@ -2869,31 +2917,31 @@
             return str.replace(/'/g, "\\'").replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         }
 
-        // ===== 三行滚动内容：每行独立题目 + 知识点 ──
+        // ===== 三行滚动内容：语 / 数 / 英 少儿启蒙热门题库 ──
         const rowData = {
             row1: [
-                { icon: 'fa-microchip',     question: '什么是流水线冲突？',     knowledge: '结构/数据/控制三类冲突与解决' },
-                { icon: 'fa-memory',       question: 'Cache 映射方式有哪三种？', knowledge: '直接映射、全相联与组相联地址划分' },
-                { icon: 'fa-hard-drive',        question: '虚拟内存如何工作？',     knowledge: '页表、TLB 与缺页中断处理流程' },
-                { icon: 'fa-server',         question: 'MESI 协议的状态有哪些？', knowledge: 'Modified/Exclusive/Shared/Invalid' },
-                { icon: 'fa-bolt',           question: '中断与异常有何区别？',   knowledge: '同步异常 vs 异步中断的触发与响应' },
-                { icon: 'fa-wave-square',       question: '冯·诺依曼瓶颈是什么？',  knowledge: 'CPU-内存带宽限制，哈佛架构替代' },
+                { icon: 'fa-book-open',      question: '草船借箭是怎么借到十万支箭的？', knowledge: '语文 · 大雾锁江 + 田字格认「箭」字' },
+                { icon: 'fa-seedling',       question: '孔融让梨的故事讲了什么道理？',   knowledge: '语文 · 东汉经典典故 + 谦让美德' },
+                { icon: 'fa-feather',        question: '鹅鹅鹅《咏鹅》描绘了什么画面？', knowledge: '语文 · 幼儿园古诗启蒙 + 曲项向天歌' },
+                { icon: 'fa-moon',           question: '《静夜思》里李白为什么想家？',   knowledge: '语文 · 床前明月光 + 逐词朗诵字幕' },
+                { icon: 'fa-tree',           question: '守株待兔为什么等不到第二只兔子？', knowledge: '语文 · 成语寓言 + 东方绘本画卷' },
+                { icon: 'fa-frog',           question: '小蝌蚪是怎么一步步找到妈妈的？', knowledge: '语文 · 水墨绘本 + 成长科普故事' },
             ],
             row2: [
-                { icon: 'fa-gears',          question: '进程间通信有哪些方式？', knowledge: '管道、消息队列、共享内存与信号量' },
-                { icon: 'fa-lock',           question: '死锁如何检测与恢复？',   knowledge: '资源分配图化简 + 银行家算法' },
-                { icon: 'fa-folder-tree',    question: 'inode 节点包含哪些信息？', knowledge: '元数据、数据块指针与间接索引' },
-                { icon: 'fa-code-merge',     question: 'Git merge 与 rebase 何时用？', knowledge: '保留分支历史 vs 线性化提交记录' },
-                { icon: 'fa-box',            question: 'Docker 镜像分层原理？',   knowledge: 'UnionFS + 写时复制 + 层缓存复用' },
-                { icon: 'fa-network-wired',  question: 'TCP 拥塞控制如何实现？', knowledge: '慢启动、拥塞避免、快重传与快恢复' },
+                { icon: 'fa-paw',            question: '鸡兔同笼：10个头28条腿怎么秒算？', knowledge: '数学 · 小鸡小兔抬腿魔法 + 三步破案' },
+                { icon: 'fa-dragon',         question: '5只小恐龙怎么平均分15个大西瓜？', knowledge: '数学 · 实物象形分组 + 除法直觉' },
+                { icon: 'fa-cubes',          question: '10以内凑十法怎么一秒口算？',     knowledge: '数学 · 幼儿园积木凑十 + 趣味加减' },
+                { icon: 'fa-chart-pie',      question: '什么是分数？切披萨一分钟看懂！', knowledge: '数学 · 分子分母切分演示 + 大小比较' },
+                { icon: 'fa-tree',           question: '植树问题：为什么棵数总比间隔多1？', knowledge: '数学 · 大树排队计数 + 间隔规律' },
+                { icon: 'fa-wand-sparkles',  question: '小数点搬家后数字变大还是变小？', knowledge: '数学 · 数轴跳格动画 + 乘10除10魔法' },
             ],
             row3: [
-                { icon: 'fa-project-diagram',        question: '贪心算法为何能求最小生成树？', knowledge: 'Prim 与 Kruskal 的安全边定理证明' },
-                { icon: 'fa-cubes',           question: '动态规划与分治有何区别？',   knowledge: '重叠子问题 + 最优子结构的记忆化填表' },
-                { icon: 'fa-hashtag',        question: '哈希冲突如何解决？',         knowledge: '链地址法、线性探测与双散列对比' },
-                { icon: 'fa-balance-scale',          question: '红黑树为何优于普通 BST？',   knowledge: '五条红黑性质保证 O(log n) 平衡' },
-                { icon: 'fa-chart-line',     question: 'NP 完全问题是什么？',         knowledge: 'P vs NP / 多项式归约 / Cook-Levin' },
-                { icon: 'fa-shield-halved',         question: 'RSA 加密的数学基础？',       knowledge: '大整数分解 + 欧拉函数 φ(n) 陷门' },
+                { icon: 'fa-cat',            question: '自然拼读：C-A-T 怎么拼出小猫 Cat？', knowledge: '英语 · 音素积木碰撞 + 英语童声领读' },
+                { icon: 'fa-apple-whole',    question: '认识水果：Apple、Banana 和 Strawberry', knowledge: '英语 · 黏土卡通水果 + 开口跟读' },
+                { icon: 'fa-rainbow',        question: '彩虹有哪些颜色？Rainbow 英语歌', knowledge: '英语 · 七彩联想记忆 + 听音辨词' },
+                { icon: 'fa-hippo',          question: '动物园小动物：Panda、Giraffe 和 Elephant', knowledge: '英语 · 1000+ 卡通矢量 + 情景造句' },
+                { icon: 'fa-puzzle-piece',   question: 'There be 句型什么时候用 is 和 are？', knowledge: '英语 · 单复数实物对比 + 趣味闯关' },
+                { icon: 'fa-face-smile',     question: '自我介绍怎么说：Hello, my name is...', knowledge: '英语 · 日常对话泡泡 + 自信开口说' },
             ],
         };
 
@@ -3420,7 +3468,7 @@
 
         function clearChat() {
             chatHistory = [];
-            document.getElementById('chatMsgs').innerHTML = '<div class="chat-msg chat-msg--ai"><div class="chat-msg-avatar"><i class="fas fa-robot"></i></div><div class="chat-msg-content">你好，我是 AI 解题助手。把不会的题目或知识点发给我，我会给出分步讲解；也可以继续追问"为什么"或"再讲细一点"。</div></div>';
+            document.getElementById('chatMsgs').innerHTML = '<div class="chat-msg chat-msg--ai"><div class="chat-msg-avatar"><i class="fas fa-robot"></i></div><div class="chat-msg-content">你好小朋友！我是栈知映 AI 小助教。语文古诗、数学趣题还是英语单词不会做，发给我就能一步步讲给你听哦！</div></div>';
             resetChatRail();
         }
 
@@ -3684,7 +3732,7 @@
             <div class="chat-msgs" id="chatMsgs">
                 <div class="chat-msg chat-msg--ai">
                     <div class="chat-msg-avatar"><i class="fas fa-robot"></i></div>
-                    <div class="chat-msg-content">你好，我是 AI 解题助手。把不会的题目或知识点发给我，我会给出分步讲解；也可以继续追问"为什么"或"再讲细一点"。</div>
+                    <div class="chat-msg-content">你好小朋友！我是栈知映 AI 小助教。语文古诗、数学趣题还是英语单词不会做，发给我就能一步步讲给你听哦！</div>
                 </div>
             </div>
         </div>

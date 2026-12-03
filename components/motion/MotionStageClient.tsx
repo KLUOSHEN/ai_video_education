@@ -70,6 +70,24 @@ export const MotionStageClient: React.FC = () => {
   const isEmbed = searchParams.get("embed") === "1";
   const initialTaskId = searchParams.get("task_id") || "";
   const presetParam = searchParams.get("preset") || "";
+  const initialQueryParam = (searchParams.get("q") || "").trim();
+  const initialSubjectParam = searchParams.get("subject") || "";
+  const initialGradeParam = searchParams.get("grade") || "";
+  const initialStyleParam = searchParams.get("style") || "";
+  const autoGenParam = searchParams.get("autogen") === "1";
+
+  const resolvedInitialSubject: K12Subject =
+    initialSubjectParam === "math" || initialSubjectParam === "english" || initialSubjectParam === "chinese"
+      ? initialSubjectParam
+      : "chinese";
+  const resolvedInitialGrade: K12Grade =
+    initialGradeParam === "kindergarten" || initialGradeParam === "primary"
+      ? initialGradeParam
+      : "primary";
+  const resolvedInitialStyle: "auto" | VibeStyleId =
+    initialStyleParam && initialStyleParam in VIBE_STYLES
+      ? (initialStyleParam as VibeStyleId)
+      : "auto";
 
   const initialLesson = useMemo(() => {
     const matched = DEMO_LESSONS.find((l) => l.id === presetParam);
@@ -84,10 +102,11 @@ export const MotionStageClient: React.FC = () => {
   const [isPlaying, setIsPlaying] = useState(false);
 
   // Clean K12 Subject-First Generation Controls
-  const [grade, setGrade] = useState<K12Grade>("primary");
-  const [subject, setSubject] = useState<K12Subject>("chinese");
-  const [selectedStyle, setSelectedStyle] = useState<"auto" | VibeStyleId>("auto");
-  const [genQuery, setGenQuery] = useState("");
+  const [grade, setGrade] = useState<K12Grade>(resolvedInitialGrade);
+  const [subject, setSubject] = useState<K12Subject>(resolvedInitialSubject);
+  const [selectedStyle, setSelectedStyle] = useState<"auto" | VibeStyleId>(resolvedInitialStyle);
+  const [genQuery, setGenQuery] = useState(initialQueryParam);
+  const autoGenFiredRef = useRef(false);
 
   // Advanced Settings Drawer (kept tidy & out of the way!)
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -97,7 +116,7 @@ export const MotionStageClient: React.FC = () => {
   const [jsonError, setJsonError] = useState("");
 
   const [genStyleMode, setGenStyleMode] = useState<MotionStyleMode>("story");
-  const [genVoice, setGenVoice] = useState<string>(SUBJECT_META.chinese.defaultVoice);
+  const [genVoice, setGenVoice] = useState<string>(SUBJECT_META[resolvedInitialSubject].defaultVoice);
   const [genWebSearch, setGenWebSearch] = useState(true);
   const [genImages, setGenImages] = useState(false);
   const [bgmChoice, setBgmChoice] = useState<"auto" | BgmMood | "off">("auto");
@@ -329,6 +348,13 @@ export const MotionStageClient: React.FC = () => {
     },
     [genImages, genQuery, genStyleMode, genVoice, genWebSearch, generating, grade, selectedStyle, subject],
   );
+
+  // 从首页/探索广场带参数跳转过来时自动启动生成
+  useEffect(() => {
+    if (isEmbed || initialTaskId || !autoGenParam || !initialQueryParam || autoGenFiredRef.current) return;
+    autoGenFiredRef.current = true;
+    handleGenerateLive();
+  }, [autoGenParam, handleGenerateLive, initialQueryParam, initialTaskId, isEmbed]);
 
   // Player listeners + watch.html iframe postMessage bridge
   useEffect(() => {
