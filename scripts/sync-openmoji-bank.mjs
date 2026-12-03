@@ -98,7 +98,9 @@ async function fetchJson(url, label) {
 async function main() {
   console.log("1/4 查询 OpenMoji 最新发行包与 Unicode CLDR 中文词库...");
   const [pkgMeta, cldrBase, cldrDerived] = await Promise.all([
-    fetchJson("https://registry.npmjs.org/openmoji/latest", "npm openmoji"),
+    fetchJson("https://registry.npmmirror.com/openmoji/latest", "npmmirror openmoji").catch(() =>
+      fetchJson("https://registry.npmjs.org/openmoji/latest", "npm openmoji"),
+    ),
     fetchJson(
       "https://cdn.jsdelivr.net/npm/cldr-annotations-full@45.0.0/annotations/zh/annotations.json",
       "CLDR zh",

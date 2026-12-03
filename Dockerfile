@@ -4,7 +4,8 @@ FROM node:20-bookworm-slim AS web-build
 ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+RUN sed -i 's|https://registry.npmjs.org|https://registry.npmmirror.com|g' package-lock.json \
+    && npm ci --no-audit --no-fund --registry=https://registry.npmmirror.com
 COPY app ./app
 COPY components ./components
 COPY public ./public
